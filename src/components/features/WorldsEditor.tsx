@@ -1,9 +1,8 @@
 import React from 'react';
 import { useStore } from '../../store/useStore';
 import type { TerrainType } from '../../store/useStore';
-import { ArrowLeft, Box as BoxIcon, Map as MapIcon } from 'lucide-react';
+import { ArrowLeft, Layers, Brush, ZoomIn, Plus, Minus, Info } from 'lucide-react';
 import { clsx } from 'clsx';
-import { DioramaCanvas } from '../canvas/DioramaCanvas';
 import { GridCanvas } from './GridCanvas';
 
 export const WorldsEditor: React.FC = () => {
@@ -15,8 +14,9 @@ export const WorldsEditor: React.FC = () => {
         setActiveTerrain,
         activeHeight,
         setActiveHeight,
-        worldViewMode,
-        setWorldViewMode
+        worldZoom,
+        setWorldZoom,
+        setWorldPan,
     } = useStore();
 
     // Find the current planet
@@ -25,146 +25,174 @@ export const WorldsEditor: React.FC = () => {
         .find(b => b.id === activeWorldPlanetId);
 
     if (!planet) return (
-        <div className="flex-1 flex items-center justify-center bg-cosmic-dark text-white/20">
-            Planet not found or loading...
+        <div className="flex-1 flex items-center justify-center bg-parchment text-[#3a352f]/20">
+            Fetching celestial coordinates...
         </div>
     );
 
     return (
-        <div className="fixed inset-0 z-20 bg-[#0a0a0a] flex overflow-hidden font-sans text-neutral-400">
-            {/* Header / Top Bar: Precision Tool Aesthetic */}
-            <div className="absolute top-0 left-0 right-0 h-10 bg-[#0f0f0f] border-b border-white/[0.02] z-30 flex items-center justify-between px-4">
-                <div className="flex items-center gap-6">
+        <div className="fixed inset-0 z-20 bg-[#0a0a0a] flex overflow-hidden font-sans text-cosmic-dust">
+            {/* Top Navigation: Elegant Guild Aesthetic */}
+            <div className="absolute top-0 left-0 right-0 h-16 bg-transparent z-30 flex items-center justify-between px-8">
+                <div className="flex items-center gap-8">
                     <button
                         onClick={() => setActiveWorldPlanet(null)}
-                        className="p-1.5 hover:bg-white/[0.03] rounded-sm transition-colors text-neutral-600 hover:text-neutral-200"
+                        className="group flex items-center gap-3 text-white/60 hover:text-white transition-all"
                     >
-                        <ArrowLeft size={14} />
+                        <div className="p-2 rounded-full border border-white/10 group-hover:border-white/30 transition-all">
+                            <ArrowLeft size={16} />
+                        </div>
+                        <span className="carto-label text-[10px] uppercase font-bold tracking-[0.3em]">Imperial Archives</span>
                     </button>
-                    <div className="flex items-baseline gap-3">
-                        <h1 className="text-[9px] font-bold text-neutral-200 tracking-[0.25em] uppercase">{planet.name}</h1>
-                        <span className="w-px h-2 bg-white/10" />
-                        <p className="text-[7px] text-neutral-600 uppercase tracking-[0.2em] font-medium">Cartographic Engine v4.0.2</p>
+
+                    <div className="w-px h-6 bg-[#3a352f]/10" />
+
+                    <div className="flex flex-col">
+                        <h1 className="carto-label text-sm font-bold text-white uppercase tracking-[0.4em]">{planet.name}</h1>
+                        <span className="text-[9px] italic text-white/40 font-medium">Cartographic Survey v4.0.2</span>
                     </div>
                 </div>
 
-                {/* Center Switch: Rigid Minimalist */}
-                <div className="flex items-center gap-px bg-[#141414] p-0.5 rounded-sm border border-white/[0.02]">
-                    <ToolButton
-                        icon={MapIcon}
-                        onClick={() => setWorldViewMode('2D')}
-                        active={worldViewMode === '2D'}
-                        label="Isometric"
-                    />
-                    <ToolButton
-                        icon={BoxIcon}
-                        onClick={() => setWorldViewMode('3D')}
-                        active={worldViewMode === '3D'}
-                        label="Perspective"
-                    />
+                {/* Center: Simplified View Toggle (Removed 3D) */}
+                <div className="flex bg-white/5 backdrop-blur-md p-1 rounded-full border border-white/10 shadow-inner">
+                    <button
+                        className="px-6 py-1.5 rounded-full text-[10px] tracking-[0.2em] font-cinzel transition-all uppercase bg-white/10 text-white hover:bg-white/20"
+                    >
+                        Cartographic Grid
+                    </button>
                 </div>
 
-                <div className="flex items-center gap-3">
-                    <button className="text-[8px] font-bold text-neutral-600 hover:text-neutral-400 transition-colors uppercase tracking-[0.2em]">
-                        Diag
-                    </button>
-                    <button className="px-4 py-1 bg-neutral-900 hover:bg-neutral-800 text-[8px] font-bold text-neutral-400 uppercase tracking-[0.2em] transition-all border border-white/[0.03] rounded-sm">
-                        Synchronize
+                <div className="flex items-center gap-6">
+                    <div className="flex items-center gap-4 bg-white/5 px-4 py-1.5 rounded-full border border-white/10">
+                        <button
+                            onClick={() => setWorldZoom(prev => Math.min(prev * 1.1, 4))}
+                            className="text-white/40 hover:text-white transition-colors"
+                        >
+                            <Plus size={14} />
+                        </button>
+                        <div className="flex items-center gap-2 text-white/60 min-w-[80px] justify-center">
+                            <ZoomIn size={12} />
+                            <span className="text-[10px] font-bold tracking-widest uppercase">1:{Math.round(25000 / worldZoom).toLocaleString()}</span>
+                        </div>
+                        <button
+                            onClick={() => setWorldZoom(prev => Math.max(prev * 0.9, 0.4))}
+                            className="text-white/40 hover:text-white transition-colors"
+                        >
+                            <Minus size={14} />
+                        </button>
+                    </div>
+                    <button
+                        onClick={() => { setWorldZoom(1); setWorldPan({ x: 0, y: 0 }); }}
+                        className="px-6 py-2 bg-white/5 hover:bg-white/10 text-[10px] carto-label font-bold text-white uppercase tracking-[0.3em] transition-all border border-white/20 rounded-sm"
+                    >
+                        Reset View
                     </button>
                 </div>
             </div>
 
             {/* Main Content Area */}
-            <div className="flex-1 flex mt-10 overflow-hidden">
-                {/* Center: Bright Canvas */}
-                <div className="flex-1 relative bg-[#070707]">
-                    <div className="absolute inset-0 flex items-center justify-center">
-                        {worldViewMode === '2D' ? (
-                            <GridCanvas />
-                        ) : (
-                            <DioramaCanvas />
-                        )}
-                    </div>
+            <div className="flex-1 flex mt-16 overflow-hidden">
+                {/* Left Toolbelt: Minimalist Vertical */}
+                <div className="w-20 bg-black/20 border-r border-white/5 flex flex-col items-center py-8 gap-8">
+                    <VerticalTool icon={Brush} active label="Painter" />
+                    <VerticalTool icon={Layers} label="Topography" />
+                    <VerticalTool icon={Info} label="Gazetteer" />
                 </div>
 
-                {/* Right Panel: Deep Neutral Precision */}
-                <div className="w-64 bg-[#0f0f0f] border-l border-white/[0.02] flex flex-col p-6 space-y-10">
-                    {/* Projection Info */}
-                    <section>
-                        <div className="flex justify-between items-center mb-4">
-                            <h3 className="text-[8px] font-bold text-neutral-600 uppercase tracking-[0.3em]">Projection</h3>
-                            <span className="text-[7px] text-neutral-700 font-mono tracking-widest">30° ISO</span>
-                        </div>
-                        <div className="h-px w-full bg-gradient-to-r from-white/[0.05] to-transparent mb-6" />
-                    </section>
+                {/* Center: Bright Canvas with Parchment Background */}
+                <div className="flex-1 relative bg-[#fdfbf7] overflow-hidden">
+                    <GridCanvas />
 
-                    {/* Height Selection */}
+                    {/* Artistic Vignette */}
+                    <div className="absolute inset-0 pointer-events-none shadow-[inset_0_0_100px_rgba(58,53,47,0.1)]" />
+                </div>
+
+                {/* Right Panel: The Cartographer's Palette */}
+                <div className="w-80 bg-black/20 border-l border-white/5 flex flex-col p-8 space-y-12 overflow-y-auto no-scrollbar">
                     <section>
-                        <h3 className="text-[8px] font-bold text-neutral-600 uppercase tracking-[0.3em] mb-4">Relief Shading</h3>
-                        <div className="grid grid-cols-5 gap-1.5">
+                        <h3 className="carto-label text-[10px] font-bold text-white/80 uppercase tracking-[0.4em] mb-6 flex items-center gap-3">
+                            <span className="w-4 h-px bg-white/20" />
+                            Relief Depth
+                        </h3>
+                        <div className="flex justify-between items-end h-16 px-2">
                             {[0, 1, 2, 3, 4].map((h) => (
                                 <button
                                     key={h}
                                     onClick={() => setActiveHeight(h)}
-                                    className={clsx(
-                                        "aspect-square rounded-[1px] flex items-center justify-center text-[9px] font-bold border transition-all",
-                                        activeHeight === h
-                                            ? "bg-neutral-200 border-neutral-200 text-[#0a0a0a]"
-                                            : "bg-[#141414] border-white/[0.02] text-neutral-600 hover:border-white/10 hover:text-neutral-400"
-                                    )}
+                                    className="group flex flex-col items-center gap-3"
                                 >
-                                    {h}
+                                    <div className={clsx(
+                                        "w-1 transition-all duration-500 rounded-full",
+                                        activeHeight === h ? "bg-white" : "bg-white/10 group-hover:bg-white/30"
+                                    )} style={{ height: `${20 + h * 12}px` }} />
+                                    <span className={clsx(
+                                        "text-[9px] font-bold transition-colors",
+                                        activeHeight === h ? "text-white" : "text-white/30"
+                                    )}>{h}</span>
                                 </button>
                             ))}
                         </div>
                     </section>
 
-                    {/* Terrain Selection */}
                     <section>
-                        <h3 className="text-[8px] font-bold text-neutral-600 uppercase tracking-[0.3em] mb-4">Cartographic Materials</h3>
-                        <div className="space-y-1">
+                        <h3 className="carto-label text-[10px] font-bold text-white/80 uppercase tracking-[0.4em] mb-6 flex items-center gap-3">
+                            <span className="w-4 h-px bg-white/20" />
+                            Brush Palette
+                        </h3>
+                        <div className="grid grid-cols-1 gap-3">
                             <TerrainOption
                                 type="grass"
-                                label="Lowland Plane"
-                                color="#e2e8d5"
+                                label="Emerald Plains"
+                                description="Lush, fertile lowlands"
+                                color="#8a9a5b"
                                 active={activeTerrain === 'grass'}
                                 onClick={() => setActiveTerrain('grass')}
                             />
                             <TerrainOption
                                 type="sand"
-                                label="Arid Terrain"
-                                color="#f5ead6"
+                                label="Vastan Desert"
+                                description="Arid, golden dunes"
+                                color="#d4b483"
                                 active={activeTerrain === 'sand'}
                                 onClick={() => setActiveTerrain('sand')}
                             />
                             <TerrainOption
                                 type="rock"
                                 label="Upland Ridge"
-                                color="#dbe0e5"
+                                description="Rugged, gray peaks"
+                                color="#9a8c98"
                                 active={activeTerrain === 'rock'}
                                 onClick={() => setActiveTerrain('rock')}
                             />
                             <TerrainOption
                                 type="snow"
-                                label="Cryo Peak"
-                                color="#f7f9fa"
+                                label="Frostfell Peaks"
+                                description="Frozen, white summits"
+                                color="#e9ecef"
                                 active={activeTerrain === 'snow'}
                                 onClick={() => setActiveTerrain('snow')}
                             />
                             <TerrainOption
                                 type="water"
-                                label="Coastal Datum"
-                                color="#d1e0eb"
+                                label="Riverwyn Lake"
+                                description="Deep, azure waters"
+                                color="#778da9"
                                 active={activeTerrain === 'water'}
                                 onClick={() => setActiveTerrain('water')}
                             />
                         </div>
                     </section>
 
-                    <div className="mt-auto pt-4 border-t border-white/[0.01]">
-                        <div className="flex items-center justify-between opacity-30">
-                            <span className="text-[7px] font-mono">STATUS // READY</span>
-                            <span className="text-[7px] font-mono">COORD // 0.0, 0.0</span>
+                    <div className="mt-auto pt-8 border-t border-white/5">
+                        <div className="p-4 bg-white/5 rounded-sm flex flex-col gap-2">
+                            <div className="flex justify-between items-center text-[8px] font-bold tracking-widest uppercase opacity-40 text-white">
+                                <span>Cartographer</span>
+                                <span>Imperial Guild</span>
+                            </div>
+                            <div className="h-px w-full bg-white/10" />
+                            <p className="text-[10px] italic text-white/60 leading-relaxed">
+                                "A map is more than ink and parchment; it is the soul of a kingdom revealed."
+                            </p>
                         </div>
                     </div>
                 </div>
@@ -173,37 +201,49 @@ export const WorldsEditor: React.FC = () => {
     );
 };
 
-const ToolButton = ({ icon: Icon, active = false, onClick, label }: { icon: any, active?: boolean, onClick?: () => void, label?: string }) => (
-    <button
-        onClick={onClick}
-        title={label}
-        className={clsx(
-            "p-2 rounded-sm transition-all",
-            active ? "bg-neutral-800 text-neutral-100" : "text-neutral-600 hover:text-neutral-400"
-        )}
-    >
-        <Icon size={14} strokeWidth={2.5} />
-    </button>
+const VerticalTool = ({ icon: Icon, active = false, label }: { icon: any, active?: boolean, label: string }) => (
+    <div className="group relative flex flex-col items-center gap-1 cursor-pointer">
+        <div className={clsx(
+            "p-3 rounded-xl transition-all duration-300 border",
+            active
+                ? "bg-white text-black border-white shadow-lg shadow-white/10"
+                : "text-white/40 border-transparent hover:text-white hover:border-white/20 hover:bg-white/5"
+        )}>
+            <Icon size={18} strokeWidth={1.5} />
+        </div>
+        <span className="opacity-0 group-hover:opacity-100 absolute left-full ml-4 whitespace-nowrap bg-[#1a1a1a] text-white text-[8px] carto-label font-bold uppercase tracking-widest py-1.5 px-3 rounded-sm pointer-events-none transition-all border border-white/10">
+            {label}
+        </span>
+    </div>
 );
 
-const TerrainOption = ({ label, color, active = false, onClick }: { label: string, color: string, type: TerrainType, active?: boolean, onClick: () => void }) => (
+const TerrainOption = ({ label, description, color, active = false, onClick }: { label: string, description: string, color: string, type: TerrainType, active?: boolean, onClick: () => void }) => (
     <button
         onClick={onClick}
         className={clsx(
-            "w-full flex items-center gap-4 p-3 rounded-sm transition-all border",
-            active ? "bg-white/[0.03] border-white/[0.05]" : "bg-transparent border-transparent hover:bg-white/[0.015]"
+            "w-full flex items-center gap-4 p-4 rounded-xl transition-all duration-500 border text-left group",
+            active
+                ? "bg-white/5 border-white/20 shadow-[0_4px_12px_rgba(255,255,255,0.05)]"
+                : "bg-transparent border-transparent hover:bg-white/2"
         )}
     >
         <div
-            className="w-3 h-3 rounded-full shrink-0"
-            style={{ backgroundColor: color }}
-        />
-        <span className={clsx(
-            "text-[9px] font-bold tracking-[0.15em] uppercase transition-colors",
-            active ? "text-neutral-200" : "text-neutral-600"
-        )}>
-            {label}
-        </span>
-        {active && <div className="ml-auto w-1 h-1 rounded-full bg-neutral-300" />}
+            className="w-10 h-10 rounded-lg shrink-0 flex items-center justify-center transition-transform duration-500 group-hover:scale-110"
+            style={{ backgroundColor: color, boxShadow: active ? `0 4px 12px ${color}44` : 'none' }}
+        >
+            <div className="w-4 h-4 rounded-full border border-white/30" />
+        </div>
+        <div className="flex flex-col">
+            <span className={clsx(
+                "carto-label text-[10px] font-bold uppercase tracking-[0.1em] transition-colors",
+                active ? "text-white" : "text-white/60 group-hover:text-white"
+            )}>
+                {label}
+            </span>
+            <span className="text-[9px] italic text-white/40 font-medium">{description}</span>
+        </div>
+        {active && (
+            <div className="ml-auto w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
+        )}
     </button>
 );

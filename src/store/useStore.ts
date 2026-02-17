@@ -39,7 +39,6 @@ export type CivilizationLevel = 'none' | 'lights' | 'cities' | 'megastructures' 
 
 // Worlds Prototype Types
 export type TerrainType = 'grass' | 'sand' | 'rock' | 'snow' | 'water';
-export type WorldViewMode = '2D' | '3D';
 
 export interface WorldCell {
     terrain: TerrainType;
@@ -187,13 +186,17 @@ interface AppState {
     worldsData: Record<string, WorldData>; // planetId -> WorldData
     updateWorldData: (planetId: string, updates: Partial<WorldData>) => void;
 
+    // World Navigation
+    worldZoom: number;
+    setWorldZoom: (zoom: number | ((prev: number) => number)) => void;
+    worldPan: { x: number; y: number };
+    setWorldPan: (pan: { x: number; y: number } | ((prev: { x: number; y: number }) => { x: number; y: number })) => void;
+
     // Editor State
     activeTerrain: TerrainType;
     setActiveTerrain: (terrain: TerrainType) => void;
     activeHeight: number;
     setActiveHeight: (height: number) => void;
-    worldViewMode: WorldViewMode;
-    setWorldViewMode: (mode: WorldViewMode) => void;
     setWorldCell: (planetId: string, x: number, y: number, cell: WorldCell) => void;
 
     // Transition progress (0 = fully in Cosmic, 1 = fully in Manifest)
@@ -311,12 +314,19 @@ export const useStore = create<AppState>()(
                 }
             })),
 
+            worldZoom: 1,
+            setWorldZoom: (zoom) => set((state) => ({
+                worldZoom: typeof zoom === 'function' ? zoom(state.worldZoom) : zoom
+            })),
+            worldPan: { x: 0, y: 0 },
+            setWorldPan: (pan) => set((state) => ({
+                worldPan: typeof pan === 'function' ? pan(state.worldPan) : pan
+            })),
+
             activeTerrain: 'grass',
             setActiveTerrain: (terrain) => set({ activeTerrain: terrain }),
             activeHeight: 1,
             setActiveHeight: (height) => set({ activeHeight: height }),
-            worldViewMode: '2D',
-            setWorldViewMode: (mode) => set({ worldViewMode: mode }),
             setWorldCell: (planetId, x, y, cell) => set((state) => {
                 const world = state.worldsData[planetId] || {
                     planetId,
@@ -352,6 +362,8 @@ export const useStore = create<AppState>()(
                 isDesignerAdvancedMode: state.isDesignerAdvancedMode,
                 activeWorldPlanetId: state.activeWorldPlanetId,
                 worldsData: state.worldsData,
+                worldZoom: state.worldZoom,
+                worldPan: state.worldPan,
             }),
         }
     )
