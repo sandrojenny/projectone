@@ -1,25 +1,45 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useStore } from '../../store/useStore';
-import type { TerrainType } from '../../store/useStore';
-import { ArrowLeft, Layers, Brush, ZoomIn, Plus, Minus, Info } from 'lucide-react';
+import type { ModifierType, ModifierDensity } from '../../store/useStore';
+import type { BrushSize } from '../../utils/worldBrush';
+import { ArrowLeft, Mountain, Layers, ZoomIn, Plus, Minus, Info, Eraser, Stamp, type LucideIcon } from 'lucide-react';
 import { clsx } from 'clsx';
 import { GridCanvas } from './GridCanvas';
+import type { EditorTool, BrushMode } from './GridCanvas';
+
+const MODIFIER_META: Array<{ value: ModifierType; label: string; description: string; color: string }> = [
+    { value: 'forest',   label: 'Forest',   description: 'Forests & flora',     color: '#6a9a58' },
+    { value: 'mountain', label: 'Mountain', description: 'Mountains & ridges',  color: '#8a7c90' },
+    { value: 'wetland',  label: 'Wetland',  description: 'Swamps & marshes',    color: '#5a8a6a' },
+    { value: 'lake',     label: 'Lake',     description: 'Inland water bodies', color: '#5880a8' },
+];
+
+const DENSITY_META: Array<{ value: ModifierDensity; label: string }> = [
+    { value: 'light',  label: 'Light' },
+    { value: 'medium', label: 'Medium' },
+    { value: 'dense',  label: 'Dense' },
+];
+
+const LANDFORM_SIZES: BrushSize[] = [1, 3, 5, 7];
+const MODIFIER_SIZES: BrushSize[] = [1, 3, 5];
 
 export const WorldsEditor: React.FC = () => {
     const {
         activeWorldPlanetId,
         setActiveWorldPlanet,
         cosmosList,
-        activeTerrain,
-        setActiveTerrain,
-        activeHeight,
-        setActiveHeight,
         worldZoom,
         setWorldZoom,
         setWorldPan,
     } = useStore();
 
-    // Find the current planet
+    const [activeTool, setActiveTool] = useState<EditorTool>('landform');
+    const [brushMode, setBrushMode] = useState<BrushMode>('place');
+    const [landformBrushSize, setLandformBrushSize] = useState<BrushSize>(3);
+    const [modifierBrushSize, setModifierBrushSize] = useState<BrushSize>(3);
+    const [modifierType, setModifierType] = useState<ModifierType>('forest');
+    const [modifierDensity, setModifierDensity] = useState<ModifierDensity>('medium');
+
     const planet = cosmosList
         .flatMap(c => c.celestialBodies || [])
         .find(b => b.id === activeWorldPlanetId);
@@ -30,9 +50,11 @@ export const WorldsEditor: React.FC = () => {
         </div>
     );
 
+    const currentBrushSize = activeTool === 'landform' ? landformBrushSize : modifierBrushSize;
+
     return (
         <div className="fixed inset-0 z-20 bg-[#0a0a0a] flex overflow-hidden font-sans text-cosmic-dust">
-            {/* Top Navigation: Elegant Guild Aesthetic */}
+            {/* Top Navigation */}
             <div className="absolute top-0 left-0 right-0 h-16 bg-transparent z-30 flex items-center justify-between px-8">
                 <div className="flex items-center gap-8">
                     <button
@@ -44,42 +66,29 @@ export const WorldsEditor: React.FC = () => {
                         </div>
                         <span className="carto-label text-[10px] uppercase font-bold tracking-[0.3em]">Imperial Archives</span>
                     </button>
-
                     <div className="w-px h-6 bg-[#3a352f]/10" />
-
                     <div className="flex flex-col">
                         <h1 className="carto-label text-sm font-bold text-white uppercase tracking-[0.4em]">{planet.name}</h1>
-                        <span className="text-[9px] italic text-white/40 font-medium">Cartographic Survey v4.0.2</span>
+                        <span className="text-[9px] italic text-white/40 font-medium">
+                            {planet.visualSettings.surface.type} surface &middot; Cartographic Survey
+                        </span>
                     </div>
                 </div>
 
-                {/* Center: Simplified View Toggle (Removed 3D) */}
                 <div className="flex bg-white/5 backdrop-blur-md p-1 rounded-full border border-white/10 shadow-inner">
-                    <button
-                        className="px-6 py-1.5 rounded-full text-[10px] tracking-[0.2em] font-cinzel transition-all uppercase bg-white/10 text-white hover:bg-white/20"
-                    >
+                    <button className="px-6 py-1.5 rounded-full text-[10px] tracking-[0.2em] font-cinzel transition-all uppercase bg-white/10 text-white hover:bg-white/20">
                         Cartographic Grid
                     </button>
                 </div>
 
                 <div className="flex items-center gap-6">
                     <div className="flex items-center gap-4 bg-white/5 px-4 py-1.5 rounded-full border border-white/10">
-                        <button
-                            onClick={() => setWorldZoom(prev => Math.min(prev * 1.1, 4))}
-                            className="text-white/40 hover:text-white transition-colors"
-                        >
-                            <Plus size={14} />
-                        </button>
+                        <button onClick={() => setWorldZoom(prev => Math.min(prev * 1.1, 4))} className="text-white/40 hover:text-white transition-colors"><Plus size={14} /></button>
                         <div className="flex items-center gap-2 text-white/60 min-w-[80px] justify-center">
                             <ZoomIn size={12} />
                             <span className="text-[10px] font-bold tracking-widest uppercase">1:{Math.round(25000 / worldZoom).toLocaleString()}</span>
                         </div>
-                        <button
-                            onClick={() => setWorldZoom(prev => Math.max(prev * 0.9, 0.4))}
-                            className="text-white/40 hover:text-white transition-colors"
-                        >
-                            <Minus size={14} />
-                        </button>
+                        <button onClick={() => setWorldZoom(prev => Math.max(prev * 0.9, 0.4))} className="text-white/40 hover:text-white transition-colors"><Minus size={14} /></button>
                     </div>
                     <button
                         onClick={() => { setWorldZoom(1); setWorldPan({ x: 0, y: 0 }); }}
@@ -92,97 +101,114 @@ export const WorldsEditor: React.FC = () => {
 
             {/* Main Content Area */}
             <div className="flex-1 flex mt-16 overflow-hidden">
-                {/* Left Toolbelt: Minimalist Vertical */}
+                {/* Left Toolbelt */}
                 <div className="w-20 bg-black/20 border-r border-white/5 flex flex-col items-center py-8 gap-8">
-                    <VerticalTool icon={Brush} active label="Painter" />
-                    <VerticalTool icon={Layers} label="Topography" />
+                    <VerticalTool icon={Mountain} active={activeTool === 'landform'} label="Landform" onClick={() => { setActiveTool('landform'); setBrushMode('place'); }} />
+                    <VerticalTool icon={Layers} active={activeTool === 'modifier'} label="Modifier" onClick={() => { setActiveTool('modifier'); setBrushMode('place'); }} />
                     <VerticalTool icon={Info} label="Gazetteer" />
                 </div>
 
-                {/* Center: Bright Canvas with Parchment Background */}
-                <div className="flex-1 relative bg-[#fdfbf7] overflow-hidden">
-                    <GridCanvas />
-
-                    {/* Artistic Vignette */}
-                    <div className="absolute inset-0 pointer-events-none shadow-[inset_0_0_100px_rgba(58,53,47,0.1)]" />
+                {/* Center: Canvas */}
+                <div className="flex-1 relative overflow-hidden">
+                    <GridCanvas
+                        activeTool={activeTool}
+                        brushSize={currentBrushSize}
+                        brushMode={brushMode}
+                        modifierType={modifierType}
+                        modifierDensity={modifierDensity}
+                    />
+                    <div className="absolute inset-0 pointer-events-none shadow-[inset_0_0_100px_rgba(0,0,0,0.08)]" />
                 </div>
 
-                {/* Right Panel: The Cartographer's Palette */}
-                <div className="w-80 bg-black/20 border-l border-white/5 flex flex-col p-8 space-y-12 overflow-y-auto no-scrollbar">
+                {/* Right Panel */}
+                <div className="w-80 bg-black/20 border-l border-white/5 flex flex-col p-8 space-y-10 overflow-y-auto no-scrollbar">
+                    {/* Mode toggle: Place / Erase */}
                     <section>
-                        <h3 className="carto-label text-[10px] font-bold text-white/80 uppercase tracking-[0.4em] mb-6 flex items-center gap-3">
-                            <span className="w-4 h-px bg-white/20" />
-                            Relief Depth
-                        </h3>
-                        <div className="flex justify-between items-end h-16 px-2">
-                            {[0, 1, 2, 3, 4].map((h) => (
+                        <SectionHeader label="Mode" />
+                        <div className="flex gap-2">
+                            <ModeButton icon={Stamp} label="Place" active={brushMode === 'place'} onClick={() => setBrushMode('place')} />
+                            <ModeButton icon={Eraser} label="Erase" active={brushMode === 'erase'} onClick={() => setBrushMode('erase')} />
+                        </div>
+                    </section>
+
+                    {/* Brush size */}
+                    <section>
+                        <SectionHeader label="Brush Size" />
+                        <div className="flex gap-2">
+                            {(activeTool === 'landform' ? LANDFORM_SIZES : MODIFIER_SIZES).map((size) => (
                                 <button
-                                    key={h}
-                                    onClick={() => setActiveHeight(h)}
-                                    className="group flex flex-col items-center gap-3"
+                                    key={size}
+                                    onClick={() => activeTool === 'landform' ? setLandformBrushSize(size) : setModifierBrushSize(size)}
+                                    className={clsx(
+                                        "flex-1 py-3 rounded-xl text-center transition-all border",
+                                        currentBrushSize === size
+                                            ? "bg-white/10 border-white/30 text-white"
+                                            : "bg-transparent border-white/5 text-white/30 hover:bg-white/5 hover:text-white/60"
+                                    )}
                                 >
-                                    <div className={clsx(
-                                        "w-1 transition-all duration-500 rounded-full",
-                                        activeHeight === h ? "bg-white" : "bg-white/10 group-hover:bg-white/30"
-                                    )} style={{ height: `${20 + h * 12}px` }} />
-                                    <span className={clsx(
-                                        "text-[9px] font-bold transition-colors",
-                                        activeHeight === h ? "text-white" : "text-white/30"
-                                    )}>{h}</span>
+                                    <span className="text-[11px] font-bold">{size}x{size}</span>
                                 </button>
                             ))}
                         </div>
                     </section>
 
-                    <section>
-                        <h3 className="carto-label text-[10px] font-bold text-white/80 uppercase tracking-[0.4em] mb-6 flex items-center gap-3">
-                            <span className="w-4 h-px bg-white/20" />
-                            Brush Palette
-                        </h3>
-                        <div className="grid grid-cols-1 gap-3">
-                            <TerrainOption
-                                type="grass"
-                                label="Emerald Plains"
-                                description="Lush, fertile lowlands"
-                                color="#8a9a5b"
-                                active={activeTerrain === 'grass'}
-                                onClick={() => setActiveTerrain('grass')}
-                            />
-                            <TerrainOption
-                                type="sand"
-                                label="Vastan Desert"
-                                description="Arid, golden dunes"
-                                color="#d4b483"
-                                active={activeTerrain === 'sand'}
-                                onClick={() => setActiveTerrain('sand')}
-                            />
-                            <TerrainOption
-                                type="rock"
-                                label="Upland Ridge"
-                                description="Rugged, gray peaks"
-                                color="#9a8c98"
-                                active={activeTerrain === 'rock'}
-                                onClick={() => setActiveTerrain('rock')}
-                            />
-                            <TerrainOption
-                                type="snow"
-                                label="Frostfell Peaks"
-                                description="Frozen, white summits"
-                                color="#e9ecef"
-                                active={activeTerrain === 'snow'}
-                                onClick={() => setActiveTerrain('snow')}
-                            />
-                            <TerrainOption
-                                type="water"
-                                label="Riverwyn Lake"
-                                description="Deep, azure waters"
-                                color="#778da9"
-                                active={activeTerrain === 'water'}
-                                onClick={() => setActiveTerrain('water')}
-                            />
-                        </div>
-                    </section>
+                    {/* Modifier-specific controls */}
+                    {activeTool === 'modifier' && brushMode === 'place' && (
+                        <>
+                            <section>
+                                <SectionHeader label="Modifier Type" />
+                                <div className="grid grid-cols-1 gap-2">
+                                    {MODIFIER_META.map(({ value, label, description, color }) => (
+                                        <button
+                                            key={value}
+                                            onClick={() => setModifierType(value)}
+                                            className={clsx(
+                                                "w-full flex items-center gap-4 p-3.5 rounded-xl transition-all duration-300 border text-left group",
+                                                modifierType === value
+                                                    ? "bg-white/5 border-white/20 shadow-[0_4px_12px_rgba(255,255,255,0.05)]"
+                                                    : "bg-transparent border-transparent hover:bg-white/[0.02]"
+                                            )}
+                                        >
+                                            <div
+                                                className="w-8 h-8 rounded-lg shrink-0 transition-transform duration-300 group-hover:scale-110"
+                                                style={{ backgroundColor: color, boxShadow: modifierType === value ? `0 4px 12px ${color}44` : 'none' }}
+                                            />
+                                            <div className="flex flex-col">
+                                                <span className={clsx(
+                                                    "carto-label text-[10px] font-bold uppercase tracking-[0.1em] transition-colors",
+                                                    modifierType === value ? "text-white" : "text-white/60 group-hover:text-white"
+                                                )}>{label}</span>
+                                                <span className="text-[9px] italic text-white/40 font-medium">{description}</span>
+                                            </div>
+                                            {modifierType === value && <div className="ml-auto w-1.5 h-1.5 rounded-full bg-white animate-pulse" />}
+                                        </button>
+                                    ))}
+                                </div>
+                            </section>
 
+                            <section>
+                                <SectionHeader label="Density" />
+                                <div className="flex gap-2">
+                                    {DENSITY_META.map(({ value, label }) => (
+                                        <button
+                                            key={value}
+                                            onClick={() => setModifierDensity(value)}
+                                            className={clsx(
+                                                "flex-1 py-3 rounded-xl text-center transition-all border",
+                                                modifierDensity === value
+                                                    ? "bg-white/10 border-white/30 text-white"
+                                                    : "bg-transparent border-white/5 text-white/30 hover:bg-white/5 hover:text-white/60"
+                                            )}
+                                        >
+                                            <span className="text-[10px] font-bold uppercase tracking-wider">{label}</span>
+                                        </button>
+                                    ))}
+                                </div>
+                            </section>
+                        </>
+                    )}
+
+                    {/* Footer */}
                     <div className="mt-auto pt-8 border-t border-white/5">
                         <div className="p-4 bg-white/5 rounded-sm flex flex-col gap-2">
                             <div className="flex justify-between items-center text-[8px] font-bold tracking-widest uppercase opacity-40 text-white">
@@ -201,8 +227,10 @@ export const WorldsEditor: React.FC = () => {
     );
 };
 
-const VerticalTool = ({ icon: Icon, active = false, label }: { icon: any, active?: boolean, label: string }) => (
-    <div className="group relative flex flex-col items-center gap-1 cursor-pointer">
+// --- Sub-components ----------------------------------------------------
+
+const VerticalTool = ({ icon: Icon, active = false, label, onClick }: { icon: LucideIcon; active?: boolean; label: string; onClick?: () => void }) => (
+    <div className="group relative flex flex-col items-center gap-1 cursor-pointer" onClick={onClick}>
         <div className={clsx(
             "p-3 rounded-xl transition-all duration-300 border",
             active
@@ -217,33 +245,24 @@ const VerticalTool = ({ icon: Icon, active = false, label }: { icon: any, active
     </div>
 );
 
-const TerrainOption = ({ label, description, color, active = false, onClick }: { label: string, description: string, color: string, type: TerrainType, active?: boolean, onClick: () => void }) => (
+const SectionHeader = ({ label }: { label: string }) => (
+    <h3 className="carto-label text-[10px] font-bold text-white/80 uppercase tracking-[0.4em] mb-4 flex items-center gap-3">
+        <span className="w-4 h-px bg-white/20" />
+        {label}
+    </h3>
+);
+
+const ModeButton = ({ icon: Icon, label, active, onClick }: { icon: LucideIcon; label: string; active: boolean; onClick: () => void }) => (
     <button
         onClick={onClick}
         className={clsx(
-            "w-full flex items-center gap-4 p-4 rounded-xl transition-all duration-500 border text-left group",
+            "flex-1 flex items-center justify-center gap-2 py-3 rounded-xl transition-all border",
             active
-                ? "bg-white/5 border-white/20 shadow-[0_4px_12px_rgba(255,255,255,0.05)]"
-                : "bg-transparent border-transparent hover:bg-white/2"
+                ? "bg-white/10 border-white/30 text-white"
+                : "bg-transparent border-white/5 text-white/30 hover:bg-white/5 hover:text-white/60"
         )}
     >
-        <div
-            className="w-10 h-10 rounded-lg shrink-0 flex items-center justify-center transition-transform duration-500 group-hover:scale-110"
-            style={{ backgroundColor: color, boxShadow: active ? `0 4px 12px ${color}44` : 'none' }}
-        >
-            <div className="w-4 h-4 rounded-full border border-white/30" />
-        </div>
-        <div className="flex flex-col">
-            <span className={clsx(
-                "carto-label text-[10px] font-bold uppercase tracking-[0.1em] transition-colors",
-                active ? "text-white" : "text-white/60 group-hover:text-white"
-            )}>
-                {label}
-            </span>
-            <span className="text-[9px] italic text-white/40 font-medium">{description}</span>
-        </div>
-        {active && (
-            <div className="ml-auto w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
-        )}
+        <Icon size={14} strokeWidth={1.5} />
+        <span className="text-[10px] font-bold uppercase tracking-wider">{label}</span>
     </button>
 );

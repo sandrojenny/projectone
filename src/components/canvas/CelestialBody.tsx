@@ -16,9 +16,8 @@ export const CelestialBodyComponent: React.FC<CelestialBodyProps> = ({ body, isS
     const coreRef = useRef<THREE.Mesh>(null);
     const atmoRef = useRef<THREE.Mesh>(null);
 
-    // Refs for animation
-    const surfaceRef = useRef<any>(null);
-    const coronaRef = useRef<any>(null);
+    const surfaceRef = useRef<THREE.MeshStandardMaterial>(null);
+    const coronaRef = useRef<THREE.Material>(null);
 
     const vs = body.visualSettings || DEFAULT_VISUAL_SETTINGS;
 
@@ -78,7 +77,16 @@ export const CelestialBodyComponent: React.FC<CelestialBodyProps> = ({ body, isS
             );
         }
 
-        const typeProps: any = {
+        interface SurfaceProps {
+            roughness: number;
+            metalness: number;
+            emissive?: string;
+            emissiveIntensity?: number;
+            transparent?: boolean;
+            opacity?: number;
+        }
+
+        const typeProps: Record<string, SurfaceProps> = {
             rocky: { roughness: 0.8, metalness: 0.2 },
             lava: { roughness: 0.4, metalness: 0.1, emissive: '#ff4400', emissiveIntensity: 0.8 },
             ice: { roughness: 0.1, metalness: 0.1, transparent: true, opacity: 0.85 },
@@ -86,7 +94,8 @@ export const CelestialBodyComponent: React.FC<CelestialBodyProps> = ({ body, isS
             gaseous: { roughness: 1.0, metalness: 0.0, transparent: true, opacity: 0.6 },
         };
 
-        const props = typeProps[vs?.surface.type || 'rocky'] || { roughness: 0.7, metalness: 0.2 };
+        const surfaceType = vs?.surface.type || 'rocky';
+        const props: SurfaceProps = typeProps[surfaceType] ?? { roughness: 0.7, metalness: 0.2 };
 
         return (
             <meshStandardMaterial

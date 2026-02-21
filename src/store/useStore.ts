@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
+import { migrateWorldsData } from '../utils/worldMigration';
 
 type AppMode = 'INTRO' | 'COSMIC' | 'MANIFEST';
 
@@ -37,19 +38,12 @@ export type SubsurfaceScattering = 'none' | 'subtle' | 'strong';
 export type VegetationLevel = 'none' | 'sparse' | 'moderate' | 'lush' | 'bioluminescent';
 export type CivilizationLevel = 'none' | 'lights' | 'cities' | 'megastructures' | 'shield';
 
-// Worlds Prototype Types
+// Worlds Types – re-exported from shared utility for single source of truth
+export type { ModifierType, ModifierDensity, HeightLevel, WorldCell } from '../utils/worldBrush';
+export type { WorldData } from '../utils/worldMigration';
+
+// Legacy type kept only for theme colour lookups (grass/sand/rock/snow/water keys)
 export type TerrainType = 'grass' | 'sand' | 'rock' | 'snow' | 'water';
-
-export interface WorldCell {
-    terrain: TerrainType;
-    height: number; // 0-4
-}
-
-export interface WorldData {
-    planetId: string;
-    cells: Record<string, WorldCell>; // Key: "x,y"
-    gridSize: number; // e.g. 20 for 20x20
-}
 
 export interface VisualSettings {
     // Section 1: Core
@@ -183,21 +177,16 @@ interface AppState {
     // World Designer
     activeWorldPlanetId: string | null;
     setActiveWorldPlanet: (id: string | null) => void;
-    worldsData: Record<string, WorldData>; // planetId -> WorldData
-    updateWorldData: (planetId: string, updates: Partial<WorldData>) => void;
+    worldsData: Record<string, import('../utils/worldMigration').WorldData>;
+    updateWorldData: (planetId: string, updates: Partial<import('../utils/worldMigration').WorldData>) => void;
+    setWorldCells: (planetId: string, cells: Record<string, import('../utils/worldBrush').WorldCell>) => void;
+    clearWorldCells: (planetId: string, keys: string[]) => void;
 
     // World Navigation
     worldZoom: number;
     setWorldZoom: (zoom: number | ((prev: number) => number)) => void;
     worldPan: { x: number; y: number };
     setWorldPan: (pan: { x: number; y: number } | ((prev: { x: number; y: number }) => { x: number; y: number })) => void;
-
-    // Editor State
-    activeTerrain: TerrainType;
-    setActiveTerrain: (terrain: TerrainType) => void;
-    activeHeight: number;
-    setActiveHeight: (height: number) => void;
-    setWorldCell: (planetId: string, x: number, y: number, cell: WorldCell) => void;
 
     // Transition progress (0 = fully in Cosmic, 1 = fully in Manifest)
     transitionProgress: number;
@@ -313,6 +302,27 @@ export const useStore = create<AppState>()(
                     [planetId]: { ...state.worldsData[planetId], ...updates, planetId }
                 }
             })),
+            setWorldCells: (planetId, cells) => set((state) => {
+                const world = state.worldsData[planetId] || { planetId, cells: {}, gridSize: 20 };
+                return {
+                    worldsData: {
+                        ...state.worldsData,
+                        [planetId]: { ...world, cells: { ...world.cells, ...cells } }
+                    }
+                };
+            }),
+            clearWorldCells: (planetId, keys) => set((state) => {
+                const world = state.worldsData[planetId];
+                if (!world) return state;
+                const next = { ...world.cells };
+                for (const k of keys) delete next[k];
+                return {
+                    worldsData: {
+                        ...state.worldsData,
+                        [planetId]: { ...world, cells: next }
+                    }
+                };
+            }),
 
             worldZoom: 1,
             setWorldZoom: (zoom) => set((state) => ({
@@ -322,35 +332,10 @@ export const useStore = create<AppState>()(
             setWorldPan: (pan) => set((state) => ({
                 worldPan: typeof pan === 'function' ? pan(state.worldPan) : pan
             })),
-
-            activeTerrain: 'grass',
-            setActiveTerrain: (terrain) => set({ activeTerrain: terrain }),
-            activeHeight: 1,
-            setActiveHeight: (height) => set({ activeHeight: height }),
-            setWorldCell: (planetId, x, y, cell) => set((state) => {
-                const world = state.worldsData[planetId] || {
-                    planetId,
-                    cells: {},
-                    gridSize: 20
-                };
-
-                const key = `${x},${y}`;
-                return {
-                    worldsData: {
-                        ...state.worldsData,
-                        [planetId]: {
-                            ...world,
-                            cells: {
-                                ...world.cells,
-                                [key]: cell
-                            }
-                        }
-                    }
-                };
-            }),
         }),
         {
             name: 'project-one-storage',
+            version: 2,
             storage: createJSONStorage(() => localStorage),
             partialize: (state) => ({
                 mode: state.mode,
@@ -365,6 +350,13 @@ export const useStore = create<AppState>()(
                 worldZoom: state.worldZoom,
                 worldPan: state.worldPan,
             }),
+            migrate: (persisted: unknown, version: number) => {
+                const state = persisted as Record<string, unknown>;
+                if (version < 2 && state.worldsData) {
+                    state.worldsData = migrateWorldsData(state.worldsData as Record<string, never>);
+                }
+                return state as AppState;
+            },
         }
     )
 );

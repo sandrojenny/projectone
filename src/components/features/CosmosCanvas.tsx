@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { OrbitControls, Stars } from '@react-three/drei';
 import { ArrowLeft, Sun, Globe, Moon as MoonIcon, Sparkles, BookOpen, Palette } from 'lucide-react';
-import { useStore, type CelestialBody, DEFAULT_VISUAL_SETTINGS } from '../../store/useStore';
+import { useStore, type CelestialBody, type LoreEntry, DEFAULT_VISUAL_SETTINGS } from '../../store/useStore';
 import { GlassPanel } from '../ui/GlassPanel';
 import { CelestialBodyComponent } from '../canvas/CelestialBody';
 import { PlanetDesigner } from './PlanetDesigner';
@@ -178,7 +178,7 @@ export const CosmosCanvas = () => {
                                             onClick={() => {
                                                 // Initialize lore if it doesn't exist yet
                                                 if (!selectedBody.loreId) {
-                                                    const newLore: any = {
+                                                    const newLore: LoreEntry = {
                                                         id: crypto.randomUUID(),
                                                         title: selectedBody.name,
                                                         content: selectedBody.description || `The vast history of ${selectedBody.name} is yet to be written.`,

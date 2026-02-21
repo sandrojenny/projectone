@@ -3,9 +3,10 @@ import { Canvas } from '@react-three/fiber';
 import { OrbitControls, Stars, ContactShadows } from '@react-three/drei';
 import {
     ArrowLeft, Palette, Sliders, Layers, ChevronDown, ChevronRight,
-    Aperture, Wind, CircleDot, Zap, Sun, Activity, Sparkles, Monitor
+    Aperture, Wind, CircleDot, Zap, Sun, Activity, Sparkles, Monitor,
+    type LucideIcon
 } from 'lucide-react';
-import { useStore, DEFAULT_VISUAL_SETTINGS } from '../../store/useStore';
+import { useStore, DEFAULT_VISUAL_SETTINGS, type VisualSettings } from '../../store/useStore';
 import { CelestialBodyComponent } from '../canvas/CelestialBody';
 import { GlassPanel } from '../ui/GlassPanel';
 import { PlanetColorPicker } from './PlanetColorPicker';
@@ -47,7 +48,7 @@ export const PlanetDesigner: React.FC = () => {
         orbitSpeed: 0, // Keep it static in designer for better editing
     };
 
-    const updateVisual = (updates: any) => {
+    const updateVisual = (updates: Partial<VisualSettings>) => {
         updateCelestialBody(selectedCosmosId, body.id, {
             visualSettings: {
                 ...vs,
@@ -64,7 +65,7 @@ export const PlanetDesigner: React.FC = () => {
         colorClass = "text-indigo-400"
     }: {
         title: string,
-        icon: any,
+        icon: LucideIcon,
         isExpanded: boolean,
         onToggle: () => void,
         colorClass?: string
@@ -421,7 +422,7 @@ export const PlanetDesigner: React.FC = () => {
 
                         <group>
                             <CelestialBodyComponent
-                                body={designerBody as any}
+                                body={designerBody}
                                 isSelected={false}
                                 onClick={() => { }}
                             />

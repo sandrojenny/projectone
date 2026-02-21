@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { LayoutGrid, BookOpen, Settings, Layers, ChevronLeft, ChevronRight, Box } from 'lucide-react';
+import { LayoutGrid, BookOpen, Settings, Layers, ChevronLeft, ChevronRight, Box, type LucideIcon } from 'lucide-react';
 import { clsx } from 'clsx';
 import { useStore } from '../../store/useStore';
 
@@ -10,7 +10,7 @@ const NavItem = ({
     collapsed = false,
     onClick
 }: {
-    icon: any,
+    icon: LucideIcon,
     label: string,
     active?: boolean,
     collapsed?: boolean,
