@@ -1,4 +1,5 @@
 export type BrushSize = 1 | 3 | 5 | 7;
+export type LandformType = 'plain' | 'earth';
 
 export type ModifierType = 'forest' | 'mountain' | 'wetland' | 'lake';
 export type ModifierDensity = 'light' | 'medium' | 'dense';
@@ -12,6 +13,7 @@ export interface WorldCellModifier {
 export interface WorldCell {
     modifier?: WorldCellModifier;
     heightLevel: HeightLevel;
+    textureId?: 'earth';
 }
 
 /**
@@ -28,13 +30,14 @@ export function computeHeightLevel(
 
 /**
  * Returns the grid keys ("col,row") covered by a square stamp of the given
- * size centred on (centerCol, centerRow), clipped to [0, gridSize).
+ * size centred on (centerCol, centerRow), clipped to [0, gridCols) x [0, gridRows).
  */
 export function getStampKeys(
     centerCol: number,
     centerRow: number,
     size: BrushSize,
-    gridSize: number,
+    gridCols: number,
+    gridRows: number,
 ): string[] {
     const half = Math.floor(size / 2);
     const keys: string[] = [];
@@ -43,7 +46,7 @@ export function getStampKeys(
         for (let dr = -half; dr <= half; dr++) {
             const c = centerCol + dc;
             const r = centerRow + dr;
-            if (c >= 0 && c < gridSize && r >= 0 && r < gridSize) {
+            if (c >= 0 && c < gridCols && r >= 0 && r < gridRows) {
                 keys.push(`${c},${r}`);
             }
         }
@@ -71,10 +74,13 @@ export function filterLandKeys(
 export function buildLandformPlaceUpdate(
     keys: string[],
     _existingCells: Record<string, WorldCell>,
+    landformType: LandformType = 'plain',
 ): Record<string, WorldCell> {
     const update: Record<string, WorldCell> = {};
     for (const key of keys) {
-        update[key] = { heightLevel: 1 };
+        update[key] = landformType === 'earth'
+            ? { heightLevel: 1, textureId: 'earth' }
+            : { heightLevel: 1 };
     }
     return update;
 }

@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { OrbitControls, Stars } from '@react-three/drei';
+import { Bloom, EffectComposer, Noise, Vignette } from '@react-three/postprocessing';
 import { ArrowLeft, Sun, Globe, Moon as MoonIcon, Sparkles, BookOpen, Palette } from 'lucide-react';
 import { useStore, type CelestialBody, type LoreEntry, DEFAULT_VISUAL_SETTINGS } from '../../store/useStore';
 import { GlassPanel } from '../ui/GlassPanel';
 import { CelestialBodyComponent } from '../canvas/CelestialBody';
 import { PlanetDesigner } from './PlanetDesigner';
+import { useWorldTextures } from '../../hooks/useWorldTexture';
 
 export const CosmosCanvas = () => {
     const {
@@ -22,6 +24,8 @@ export const CosmosCanvas = () => {
 
     // Find the current cosmos
     const currentCosmos = cosmosList.find(c => c.id === selectedCosmosId);
+
+    const textureMap = useWorldTextures(currentCosmos?.celestialBodies ?? []);
 
     if (!currentCosmos) {
         return (
@@ -232,16 +236,22 @@ export const CosmosCanvas = () => {
                         <Stars radius={100} depth={50} count={5000} factor={4} saturation={0} fade speed={1} />
 
                         {/* Celestial Bodies */}
-                        {currentCosmos.celestialBodies.map((body) => (
-                            <CelestialBodyComponent
-                                key={body.id}
-                                body={body}
-                                isSelected={body.id === selectedBodyId}
-                                onClick={() => setSelectedBodyId(body.id)}
-                            />
-                        ))}
+                        {currentCosmos.celestialBodies.map((body) => {
+                            const texSet = textureMap.get(body.id);
+                            return (
+                                <CelestialBodyComponent
+                                    key={body.id}
+                                    body={body}
+                                    isSelected={body.id === selectedBodyId}
+                                    onClick={() => setSelectedBodyId(body.id)}
+                                    worldTexture={texSet?.colorMap ?? null}
+                                    worldNormalMap={texSet?.normalMap ?? null}
+                                    worldRoughnessMap={texSet?.roughnessMap ?? null}
+                                    worldEarthMaskMap={texSet?.earthMaskMap ?? null}
+                                />
+                            );
+                        })}
 
-                        {/* Camera Controls */}
                         <OrbitControls
                             enablePan={true}
                             enableZoom={true}
@@ -249,6 +259,12 @@ export const CosmosCanvas = () => {
                             minDistance={5}
                             maxDistance={100}
                         />
+
+                        <EffectComposer>
+                            <Bloom luminanceThreshold={0.5} luminanceSmoothing={0.9} height={300} intensity={1.2} />
+                            <Vignette offset={0.3} darkness={0.5} />
+                            <Noise opacity={0.03} />
+                        </EffectComposer>
                     </Canvas>
 
                     {/* Empty State */}

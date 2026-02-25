@@ -1,7 +1,7 @@
 import React, { useRef, useState, useMemo } from 'react';
 import { useStore } from '../../store/useStore';
 import type { SurfaceType, ModifierType, ModifierDensity } from '../../store/useStore';
-import type { BrushSize, WorldCell } from '../../utils/worldBrush';
+import type { BrushSize, LandformType, WorldCell } from '../../utils/worldBrush';
 import {
     getStampKeys,
     buildLandformPlaceUpdate,
@@ -157,6 +157,7 @@ export interface GridCanvasProps {
     brushMode: BrushMode;
     modifierType: ModifierType;
     modifierDensity: ModifierDensity;
+    landformType: LandformType;
 }
 
 // --- Main component ----------------------------------------------------
@@ -167,6 +168,7 @@ export const GridCanvas: React.FC<GridCanvasProps> = ({
     brushMode,
     modifierType,
     modifierDensity,
+    landformType,
 }) => {
     const {
         activeWorldPlanetId,
@@ -182,6 +184,8 @@ export const GridCanvas: React.FC<GridCanvasProps> = ({
 
     const world = activeWorldPlanetId ? worldsData[activeWorldPlanetId] : null;
     const gridSize = world?.gridSize || 20;
+    const gridCols = gridSize * 2;
+    const gridRows = gridSize;
     const cells = world?.cells || {};
 
     const cellsRef = useRef(cells);
@@ -213,9 +217,9 @@ export const GridCanvas: React.FC<GridCanvasProps> = ({
     const tileSize = 64 * worldZoom;
 
     const gridToScreen = React.useCallback((col: number, row: number) => ({
-        x: (col - gridSize / 2) * tileSize,
-        y: (row - gridSize / 2) * tileSize,
-    }), [gridSize, tileSize]);
+        x: (col - gridCols / 2) * tileSize,
+        y: (row - gridRows / 2) * tileSize,
+    }), [gridCols, gridRows, tileSize]);
 
     const screenToGrid = React.useCallback((clientX: number, clientY: number) => {
         if (!containerRef.current) return { col: -1, row: -1 };
@@ -223,10 +227,10 @@ export const GridCanvas: React.FC<GridCanvasProps> = ({
         const x = (clientX - rect.left - rect.width / 2) - worldPan.x;
         const y = (clientY - rect.top - rect.height / 2) - worldPan.y;
         return {
-            col: Math.floor(x / tileSize + gridSize / 2),
-            row: Math.floor(y / tileSize + gridSize / 2),
+            col: Math.floor(x / tileSize + gridCols / 2),
+            row: Math.floor(y / tileSize + gridRows / 2),
         };
-    }, [worldPan, tileSize, gridSize]);
+    }, [worldPan, tileSize, gridCols, gridRows]);
 
     React.useEffect(() => {
         const container = containerRef.current;
@@ -257,11 +261,11 @@ export const GridCanvas: React.FC<GridCanvasProps> = ({
 
     React.useEffect(() => {
         if (USE_CANVAS_RENDERER && Object.keys(cells).length > 0) {
-            engine.recalculate(cellsRef.current, gridSize);
+            engine.recalculate(cellsRef.current, gridCols);
             pipeline.requestRender(engine.getAllRegions());
         }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [cells, gridSize]);
+    }, [cells, gridCols]);
 
     const executeStamp = React.useCallback((col: number, row: number) => {
         if (!activeWorldPlanetId) return;
@@ -269,14 +273,14 @@ export const GridCanvas: React.FC<GridCanvasProps> = ({
         if (stampKey === lastStampKey.current) return;
         lastStampKey.current = stampKey;
 
-        const keys = getStampKeys(col, row, brushSize, gridSize);
+        const keys = getStampKeys(col, row, brushSize, gridCols, gridRows);
         if (keys.length === 0) return;
 
         const current = cellsRef.current;
 
         if (activeTool === 'landform') {
             if (brushMode === 'place') {
-                setWorldCells(activeWorldPlanetId, buildLandformPlaceUpdate(keys, current));
+                setWorldCells(activeWorldPlanetId, buildLandformPlaceUpdate(keys, current, landformType));
             } else {
                 clearWorldCells(activeWorldPlanetId, buildLandformEraseKeys(keys));
             }
@@ -291,7 +295,7 @@ export const GridCanvas: React.FC<GridCanvasProps> = ({
         }
 
         for (const k of keys) dirtyKeysRef.current.add(k);
-    }, [activeWorldPlanetId, activeTool, brushSize, brushMode, modifierType, modifierDensity, gridSize, setWorldCells, clearWorldCells]);
+    }, [activeWorldPlanetId, activeTool, brushSize, brushMode, modifierType, modifierDensity, landformType, gridCols, gridRows, setWorldCells, clearWorldCells]);
 
     const handleMouseDown = (e: React.MouseEvent) => {
         if (e.button === 1 || (e.button === 0 && e.altKey)) {
@@ -301,7 +305,7 @@ export const GridCanvas: React.FC<GridCanvasProps> = ({
             lastStampKey.current = '';
             dirtyKeysRef.current = new Set();
             const { col, row } = screenToGrid(e.clientX, e.clientY);
-            const footprint = getStampKeys(col, row, brushSize, gridSize);
+            const footprint = getStampKeys(col, row, brushSize, gridCols, gridRows);
             pipeline.beginPreview(footprint);
             executeStamp(col, row);
         }
@@ -310,7 +314,7 @@ export const GridCanvas: React.FC<GridCanvasProps> = ({
 
     const handleMouseMove = (e: React.MouseEvent) => {
         const { col, row } = screenToGrid(e.clientX, e.clientY);
-        if (col >= 0 && col < gridSize && row >= 0 && row < gridSize) {
+        if (col >= 0 && col < gridCols && row >= 0 && row < gridRows) {
             setHoverGrid({ col, row });
         } else {
             setHoverGrid(null);
@@ -321,7 +325,7 @@ export const GridCanvas: React.FC<GridCanvasProps> = ({
             const dy = e.clientY - lastMousePos.current.y;
             setWorldPan(prev => ({ x: prev.x + dx, y: prev.y + dy }));
         } else if (isStamping) {
-            const footprint = getStampKeys(col, row, brushSize, gridSize);
+            const footprint = getStampKeys(col, row, brushSize, gridCols, gridRows);
             pipeline.updatePreview(footprint);
             executeStamp(col, row);
         }
@@ -331,7 +335,7 @@ export const GridCanvas: React.FC<GridCanvasProps> = ({
     const handleMouseUp = () => {
         if (isStamping && dirtyKeysRef.current.size > 0) {
             pipeline.endPreview();
-            engine.recalculate(cellsRef.current, gridSize);
+            engine.recalculate(cellsRef.current, gridCols);
             const affected = engine.getAffectedRegions(dirtyKeysRef.current);
             pipeline.requestRender(affected);
             dirtyKeysRef.current = new Set();
@@ -345,8 +349,8 @@ export const GridCanvas: React.FC<GridCanvasProps> = ({
 
     const previewKeys = useMemo(() => {
         if (!hoverGrid) return new Set<string>();
-        return new Set(getStampKeys(hoverGrid.col, hoverGrid.row, brushSize, gridSize));
-    }, [hoverGrid, brushSize, gridSize]);
+        return new Set(getStampKeys(hoverGrid.col, hoverGrid.row, brushSize, gridCols, gridRows));
+    }, [hoverGrid, brushSize, gridCols, gridRows]);
 
     // --- Resolve a cell to its visual colour + hatch ----------------------
 
@@ -364,9 +368,9 @@ export const GridCanvas: React.FC<GridCanvasProps> = ({
     // --- Tile elements ----------------------------------------------------
 
     const tileElements = useMemo(() => {
-        return Array.from({ length: gridSize * gridSize }).map((_, i) => {
-            const col = i % gridSize;
-            const row = Math.floor(i / gridSize);
+        return Array.from({ length: gridCols * gridRows }).map((_, i) => {
+            const col = i % gridCols;
+            const row = Math.floor(i / gridCols);
             const key = `${col},${row}`;
             const cell = cells[key];
             if (!cell) return null;
@@ -440,7 +444,7 @@ export const GridCanvas: React.FC<GridCanvasProps> = ({
             );
         });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [cells, gridSize, tileSize, gridToScreen, resolveTileVisuals, theme, pipeline.renderVersion]);
+    }, [cells, gridCols, gridRows, tileSize, gridToScreen, resolveTileVisuals, theme, pipeline.renderVersion]);
 
     // --- Brush preview overlay tiles ---------------------------------------
 
@@ -558,8 +562,8 @@ export const GridCanvas: React.FC<GridCanvasProps> = ({
                 <div
                     className="absolute pointer-events-none"
                     style={{
-                        width: gridSize * tileSize, height: gridSize * tileSize,
-                        left: -(gridSize / 2) * tileSize, top: -(gridSize / 2) * tileSize,
+                        width: gridCols * tileSize, height: gridRows * tileSize,
+                        left: -(gridCols / 2) * tileSize, top: -(gridRows / 2) * tileSize,
                         backgroundImage: `linear-gradient(${theme.grid} 1.5px, transparent 1.5px), linear-gradient(90deg, ${theme.grid} 1.5px, transparent 1.5px)`,
                         backgroundSize: `${tileSize}px ${tileSize}px`,
                         opacity: 0.12,
@@ -570,7 +574,8 @@ export const GridCanvas: React.FC<GridCanvasProps> = ({
                     <RegionCanvasRenderer
                         regions={engine.getAllRegions()}
                         cells={cells}
-                        gridSize={gridSize}
+                        gridCols={gridCols}
+                        gridRows={gridRows}
                         tileSize={tileSize}
                         theme={theme}
                         renderVersion={pipeline.renderVersion}

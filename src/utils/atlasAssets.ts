@@ -2,8 +2,8 @@ import type { ModifierType, ModifierDensity } from './worldBrush';
 
 const BASE_PATH = '/atlas';
 
-/** Path to forest tileset (5×10 sprite-sheet). Falls back to per-density assets if not present. */
 export const FOREST_TILESET_PATH = `${BASE_PATH}/forest-tileset.png`;
+export const EARTH_TILE_PATH = `${BASE_PATH}/earth-tile.png`;
 
 export const ATLAS_ASSETS: Record<ModifierType, Partial<Record<ModifierDensity, string>>> = {
     mountain: {
@@ -28,27 +28,60 @@ export const ATLAS_ASSETS: Record<ModifierType, Partial<Record<ModifierDensity, 
     },
 };
 
-const imageCache = new Map<string, HTMLImageElement>();
-const loadPromises = new Map<string, Promise<HTMLImageElement | null>>();
+export type DrawableAsset = HTMLImageElement | ImageBitmap;
 
-function loadImage(src: string): Promise<HTMLImageElement | null> {
+export function assetWidth(asset: DrawableAsset): number {
+    return asset instanceof HTMLImageElement ? asset.naturalWidth : asset.width;
+}
+
+export function assetHeight(asset: DrawableAsset): number {
+    return asset instanceof HTMLImageElement ? asset.naturalHeight : asset.height;
+}
+
+const isWorker = typeof window === 'undefined';
+
+const imageCache = new Map<string, DrawableAsset>();
+const loadPromises = new Map<string, Promise<DrawableAsset | null>>();
+
+function loadImage(src: string): Promise<DrawableAsset | null> {
     const cached = imageCache.get(src);
-    if (cached?.complete && cached.naturalWidth > 0) {
-        return Promise.resolve(cached);
+    if (cached) {
+        if (cached instanceof HTMLImageElement) {
+            if (cached.complete && cached.naturalWidth > 0) return Promise.resolve(cached);
+        } else {
+            return Promise.resolve(cached);
+        }
     }
 
     let promise = loadPromises.get(src);
     if (promise) return promise;
 
-    promise = new Promise<HTMLImageElement | null>((resolve) => {
-        const img = new Image();
-        img.onload = () => {
-            imageCache.set(src, img);
-            resolve(img);
-        };
-        img.onerror = () => resolve(null);
-        img.src = src;
-    });
+    if (isWorker) {
+        promise = fetch(src)
+            .then((res) => {
+                if (!res.ok) return null;
+                return res.blob();
+            })
+            .then((blob) => {
+                if (!blob) return null;
+                return createImageBitmap(blob);
+            })
+            .then((bitmap) => {
+                if (bitmap) imageCache.set(src, bitmap);
+                return bitmap;
+            })
+            .catch(() => null);
+    } else {
+        promise = new Promise<DrawableAsset | null>((resolve) => {
+            const img = new Image();
+            img.onload = () => {
+                imageCache.set(src, img);
+                resolve(img);
+            };
+            img.onerror = () => resolve(null);
+            img.src = src;
+        });
+    }
 
     loadPromises.set(src, promise);
     return promise;
@@ -66,22 +99,31 @@ export function getAssetPath(modType: ModifierType, density?: ModifierDensity): 
     return fallback;
 }
 
-export function preloadAsset(src: string): Promise<HTMLImageElement | null> {
+export function preloadAsset(src: string): Promise<DrawableAsset | null> {
     return loadImage(src);
 }
 
-export function getCachedImage(src: string): HTMLImageElement | null {
-    const img = imageCache.get(src);
-    return img?.complete && img.naturalWidth > 0 ? img : null;
+export function getCachedImage(src: string): DrawableAsset | null {
+    const asset = imageCache.get(src);
+    if (!asset) return null;
+    if (asset instanceof HTMLImageElement) {
+        return asset.complete && asset.naturalWidth > 0 ? asset : null;
+    }
+    return asset;
 }
 
-export function getCachedForestTileset(): HTMLImageElement | null {
+export function getCachedForestTileset(): DrawableAsset | null {
     return getCachedImage(FOREST_TILESET_PATH);
+}
+
+export function getCachedEarthTile(): DrawableAsset | null {
+    return getCachedImage(EARTH_TILE_PATH);
 }
 
 export async function preloadAllAssets(): Promise<void> {
     const paths = new Set<string>();
     paths.add(FOREST_TILESET_PATH);
+    paths.add(EARTH_TILE_PATH);
     for (const modType of Object.keys(ATLAS_ASSETS) as ModifierType[]) {
         const byType = ATLAS_ASSETS[modType];
         if (byType) {

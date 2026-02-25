@@ -6,6 +6,8 @@ type AppMode = 'INTRO' | 'COSMIC' | 'MANIFEST';
 
 export type ViewType = 'DASHBOARD' | 'COSMOS' | 'WIKI' | 'SETTINGS' | 'WORLDS';
 
+export type WorldViewMode = 'planet' | 'cartographic' | 'isometric';
+
 export type CoreType = 'solid' | 'molten' | 'dual' | 'energy' | 'hollow';
 export type CoreVisibility = 'hidden' | 'subtle' | 'cracks' | 'exposed' | 'visible';
 export type CorePulse = 'static' | 'slow' | 'rhythmic' | 'chaotic';
@@ -182,6 +184,10 @@ interface AppState {
     setWorldCells: (planetId: string, cells: Record<string, import('../utils/worldBrush').WorldCell>) => void;
     clearWorldCells: (planetId: string, keys: string[]) => void;
 
+    // World View Mode
+    worldViewMode: WorldViewMode;
+    setWorldViewMode: (mode: WorldViewMode) => void;
+
     // World Navigation
     worldZoom: number;
     setWorldZoom: (zoom: number | ((prev: number) => number)) => void;
@@ -324,6 +330,9 @@ export const useStore = create<AppState>()(
                 };
             }),
 
+            worldViewMode: 'planet',
+            setWorldViewMode: (mode) => set({ worldViewMode: mode }),
+
             worldZoom: 1,
             setWorldZoom: (zoom) => set((state) => ({
                 worldZoom: typeof zoom === 'function' ? zoom(state.worldZoom) : zoom
@@ -347,6 +356,7 @@ export const useStore = create<AppState>()(
                 isDesignerAdvancedMode: state.isDesignerAdvancedMode,
                 activeWorldPlanetId: state.activeWorldPlanetId,
                 worldsData: state.worldsData,
+                worldViewMode: state.worldViewMode,
                 worldZoom: state.worldZoom,
                 worldPan: state.worldPan,
             }),

@@ -12,12 +12,12 @@ import type { WorldCell } from '../worldBrush';
 
 describe('getStampKeys', () => {
     it('returns a single key for 1x1 brush', () => {
-        const keys = getStampKeys(5, 5, 1, 20);
+        const keys = getStampKeys(5, 5, 1, 20, 20);
         expect(keys).toEqual(['5,5']);
     });
 
     it('returns 9 keys for 3x3 brush in the middle', () => {
-        const keys = getStampKeys(5, 5, 3, 20);
+        const keys = getStampKeys(5, 5, 3, 20, 20);
         expect(keys).toHaveLength(9);
         expect(keys).toContain('4,4');
         expect(keys).toContain('5,5');
@@ -25,17 +25,17 @@ describe('getStampKeys', () => {
     });
 
     it('returns 25 keys for 5x5 brush in the middle', () => {
-        const keys = getStampKeys(10, 10, 5, 20);
+        const keys = getStampKeys(10, 10, 5, 20, 20);
         expect(keys).toHaveLength(25);
     });
 
     it('returns 49 keys for 7x7 brush in the middle', () => {
-        const keys = getStampKeys(10, 10, 7, 20);
+        const keys = getStampKeys(10, 10, 7, 20, 20);
         expect(keys).toHaveLength(49);
     });
 
     it('clips to grid bounds at top-left corner', () => {
-        const keys = getStampKeys(0, 0, 3, 20);
+        const keys = getStampKeys(0, 0, 3, 20, 20);
         expect(keys).toHaveLength(4);
         expect(keys).toContain('0,0');
         expect(keys).toContain('1,0');
@@ -44,14 +44,14 @@ describe('getStampKeys', () => {
     });
 
     it('clips to grid bounds at bottom-right corner', () => {
-        const keys = getStampKeys(19, 19, 3, 20);
+        const keys = getStampKeys(19, 19, 3, 20, 20);
         expect(keys).toHaveLength(4);
         expect(keys).toContain('18,18');
         expect(keys).toContain('19,19');
     });
 
     it('returns empty array for out-of-bounds center', () => {
-        const keys = getStampKeys(-5, -5, 1, 20);
+        const keys = getStampKeys(-5, -5, 1, 20, 20);
         expect(keys).toHaveLength(0);
     });
 });
@@ -295,7 +295,7 @@ describe('V3: modifier overwrite (forest then mountain)', () => {
 
 describe('V4: footprint centering verification', () => {
     it('3x3 at (5,5) is centered correctly', () => {
-        const keys = getStampKeys(5, 5, 3, 20);
+        const keys = getStampKeys(5, 5, 3, 20, 20);
         expect(keys).toHaveLength(9);
         expect(keys).toContain('5,5');
         const expected = [];
@@ -308,7 +308,7 @@ describe('V4: footprint centering verification', () => {
     });
 
     it('5x5 at (10,10) is centered correctly', () => {
-        const keys = getStampKeys(10, 10, 5, 20);
+        const keys = getStampKeys(10, 10, 5, 20, 20);
         expect(keys).toHaveLength(25);
         expect(keys).toContain('10,10');
         const expected = [];
@@ -321,7 +321,7 @@ describe('V4: footprint centering verification', () => {
     });
 
     it('7x7 at (10,10) is centered correctly', () => {
-        const keys = getStampKeys(10, 10, 7, 20);
+        const keys = getStampKeys(10, 10, 7, 20, 20);
         expect(keys).toHaveLength(49);
         expect(keys).toContain('10,10');
         const expected = [];
@@ -335,7 +335,7 @@ describe('V4: footprint centering verification', () => {
 
     it('cursor tile is always the geometric center', () => {
         for (const size of [3, 5, 7] as const) {
-            const keys = getStampKeys(10, 10, size, 20);
+            const keys = getStampKeys(10, 10, size, 20, 20);
             const cols = keys.map(k => parseInt(k.split(',')[0]));
             const rows = keys.map(k => parseInt(k.split(',')[1]));
             const minC = Math.min(...cols);

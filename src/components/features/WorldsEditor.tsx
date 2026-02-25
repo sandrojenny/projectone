@@ -1,10 +1,12 @@
 import React, { useState } from 'react';
 import { useStore } from '../../store/useStore';
 import type { ModifierType, ModifierDensity } from '../../store/useStore';
-import type { BrushSize } from '../../utils/worldBrush';
-import { ArrowLeft, Mountain, Layers, ZoomIn, Plus, Minus, Info, Eraser, Stamp, type LucideIcon } from 'lucide-react';
+import type { BrushSize, LandformType } from '../../utils/worldBrush';
+import { ArrowLeft, Mountain, Layers, ZoomIn, Plus, Minus, Info, Eraser, Stamp, Grid3x3, Diamond, Globe, type LucideIcon } from 'lucide-react';
 import { clsx } from 'clsx';
 import { GridCanvas } from './GridCanvas';
+import { IsometricCanvas } from './IsometricCanvas';
+import { PlanetViewCanvas } from './PlanetViewCanvas';
 import type { EditorTool, BrushMode } from './GridCanvas';
 
 const MODIFIER_META: Array<{ value: ModifierType; label: string; description: string; color: string }> = [
@@ -31,11 +33,14 @@ export const WorldsEditor: React.FC = () => {
         worldZoom,
         setWorldZoom,
         setWorldPan,
+        worldViewMode,
+        setWorldViewMode,
     } = useStore();
 
     const [activeTool, setActiveTool] = useState<EditorTool>('landform');
     const [brushMode, setBrushMode] = useState<BrushMode>('place');
     const [landformBrushSize, setLandformBrushSize] = useState<BrushSize>(3);
+    const [landformType, setLandformType] = useState<LandformType>('plain');
     const [modifierBrushSize, setModifierBrushSize] = useState<BrushSize>(3);
     const [modifierType, setModifierType] = useState<ModifierType>('forest');
     const [modifierDensity, setModifierDensity] = useState<ModifierDensity>('medium');
@@ -70,57 +75,93 @@ export const WorldsEditor: React.FC = () => {
                     <div className="flex flex-col">
                         <h1 className="carto-label text-sm font-bold text-white uppercase tracking-[0.4em]">{planet.name}</h1>
                         <span className="text-[9px] italic text-white/40 font-medium">
-                            {planet.visualSettings.surface.type} surface &middot; Cartographic Survey
+                            {planet.visualSettings.surface.type} surface &middot; {worldViewMode === 'planet' ? 'Orbital' : worldViewMode === 'isometric' ? 'Isometric' : 'Cartographic'} Survey
                         </span>
                     </div>
                 </div>
 
-                <div className="flex bg-white/5 backdrop-blur-md p-1 rounded-full border border-white/10 shadow-inner">
-                    <button className="px-6 py-1.5 rounded-full text-[10px] tracking-[0.2em] font-cinzel transition-all uppercase bg-white/10 text-white hover:bg-white/20">
-                        Cartographic Grid
-                    </button>
+                <div className="flex bg-black/40 backdrop-blur-xl p-1 rounded-full border border-white/15 shadow-lg shadow-black/20">
+                    <ViewToggleButton
+                        icon={Globe}
+                        label="Planet"
+                        active={worldViewMode === 'planet'}
+                        onClick={() => setWorldViewMode('planet')}
+                    />
+                    <ViewToggleButton
+                        icon={Grid3x3}
+                        label="Cartographic"
+                        active={worldViewMode === 'cartographic'}
+                        onClick={() => setWorldViewMode('cartographic')}
+                    />
+                    <ViewToggleButton
+                        icon={Diamond}
+                        label="Isometric"
+                        active={worldViewMode === 'isometric'}
+                        onClick={() => setWorldViewMode('isometric')}
+                    />
                 </div>
 
-                <div className="flex items-center gap-6">
-                    <div className="flex items-center gap-4 bg-white/5 px-4 py-1.5 rounded-full border border-white/10">
-                        <button onClick={() => setWorldZoom(prev => Math.min(prev * 1.1, 4))} className="text-white/40 hover:text-white transition-colors"><Plus size={14} /></button>
-                        <div className="flex items-center gap-2 text-white/60 min-w-[80px] justify-center">
-                            <ZoomIn size={12} />
-                            <span className="text-[10px] font-bold tracking-widest uppercase">1:{Math.round(25000 / worldZoom).toLocaleString()}</span>
+                {worldViewMode !== 'planet' ? (
+                    <div className="flex items-center gap-6">
+                        <div className="flex items-center gap-4 bg-white/5 px-4 py-1.5 rounded-full border border-white/10">
+                            <button onClick={() => setWorldZoom(prev => Math.min(prev * 1.1, 4))} className="text-white/40 hover:text-white transition-colors"><Plus size={14} /></button>
+                            <div className="flex items-center gap-2 text-white/60 min-w-[80px] justify-center">
+                                <ZoomIn size={12} />
+                                <span className="text-[10px] font-bold tracking-widest uppercase">1:{Math.round(25000 / worldZoom).toLocaleString()}</span>
+                            </div>
+                            <button onClick={() => setWorldZoom(prev => Math.max(prev * 0.9, 0.4))} className="text-white/40 hover:text-white transition-colors"><Minus size={14} /></button>
                         </div>
-                        <button onClick={() => setWorldZoom(prev => Math.max(prev * 0.9, 0.4))} className="text-white/40 hover:text-white transition-colors"><Minus size={14} /></button>
+                        <button
+                            onClick={() => { setWorldZoom(1); setWorldPan({ x: 0, y: 0 }); }}
+                            className="px-6 py-2 bg-white/5 hover:bg-white/10 text-[10px] carto-label font-bold text-white uppercase tracking-[0.3em] transition-all border border-white/20 rounded-sm"
+                        >
+                            Reset View
+                        </button>
                     </div>
-                    <button
-                        onClick={() => { setWorldZoom(1); setWorldPan({ x: 0, y: 0 }); }}
-                        className="px-6 py-2 bg-white/5 hover:bg-white/10 text-[10px] carto-label font-bold text-white uppercase tracking-[0.3em] transition-all border border-white/20 rounded-sm"
-                    >
-                        Reset View
-                    </button>
-                </div>
+                ) : (
+                    <div className="w-[200px]" />
+                )}
             </div>
 
             {/* Main Content Area */}
             <div className="flex-1 flex mt-16 overflow-hidden">
-                {/* Left Toolbelt */}
-                <div className="w-20 bg-black/20 border-r border-white/5 flex flex-col items-center py-8 gap-8">
-                    <VerticalTool icon={Mountain} active={activeTool === 'landform'} label="Landform" onClick={() => { setActiveTool('landform'); setBrushMode('place'); }} />
-                    <VerticalTool icon={Layers} active={activeTool === 'modifier'} label="Modifier" onClick={() => { setActiveTool('modifier'); setBrushMode('place'); }} />
-                    <VerticalTool icon={Info} label="Gazetteer" />
-                </div>
+                {/* Left Toolbelt (hidden in planet view) */}
+                {worldViewMode !== 'planet' && (
+                    <div className="w-20 bg-black/20 border-r border-white/5 flex flex-col items-center py-8 gap-8">
+                        <VerticalTool icon={Mountain} active={activeTool === 'landform'} label="Landform" onClick={() => { setActiveTool('landform'); setBrushMode('place'); }} />
+                        <VerticalTool icon={Layers} active={activeTool === 'modifier'} label="Modifier" onClick={() => { setActiveTool('modifier'); setBrushMode('place'); }} />
+                        <VerticalTool icon={Info} label="Gazetteer" />
+                    </div>
+                )}
 
                 {/* Center: Canvas */}
                 <div className="flex-1 relative overflow-hidden">
-                    <GridCanvas
-                        activeTool={activeTool}
-                        brushSize={currentBrushSize}
-                        brushMode={brushMode}
-                        modifierType={modifierType}
-                        modifierDensity={modifierDensity}
-                    />
+                    {worldViewMode === 'planet' ? (
+                        <PlanetViewCanvas />
+                    ) : worldViewMode === 'isometric' ? (
+                        <IsometricCanvas
+                            activeTool={activeTool}
+                            brushSize={currentBrushSize}
+                            brushMode={brushMode}
+                            modifierType={modifierType}
+                            modifierDensity={modifierDensity}
+                            landformType={landformType}
+                        />
+                    ) : (
+                        <GridCanvas
+                            activeTool={activeTool}
+                            brushSize={currentBrushSize}
+                            brushMode={brushMode}
+                            modifierType={modifierType}
+                            modifierDensity={modifierDensity}
+                            landformType={landformType}
+                        />
+                    )}
                     <div className="absolute inset-0 pointer-events-none shadow-[inset_0_0_100px_rgba(0,0,0,0.08)]" />
                 </div>
 
-                {/* Right Panel */}
+                {/* Right Panel (hidden in planet view) */}
+                {worldViewMode !== 'planet' && (
                 <div className="w-80 bg-black/20 border-l border-white/5 flex flex-col p-8 space-y-10 overflow-y-auto no-scrollbar">
                     {/* Mode toggle: Place / Erase */}
                     <section>
@@ -151,6 +192,37 @@ export const WorldsEditor: React.FC = () => {
                             ))}
                         </div>
                     </section>
+
+                    {/* Landform texture controls (always visible in Place mode) */}
+                    {brushMode === 'place' && (
+                        <section>
+                            <SectionHeader label="Landform Type" />
+                            <div className="grid grid-cols-2 gap-2">
+                                <button
+                                    onClick={() => setLandformType('plain')}
+                                    className={clsx(
+                                        "py-3 rounded-xl text-center transition-all border",
+                                        landformType === 'plain'
+                                            ? "bg-white/10 border-white/30 text-white"
+                                            : "bg-transparent border-white/5 text-white/30 hover:bg-white/5 hover:text-white/60"
+                                    )}
+                                >
+                                    <span className="text-[10px] font-bold uppercase tracking-wider">Plain</span>
+                                </button>
+                                <button
+                                    onClick={() => setLandformType('earth')}
+                                    className={clsx(
+                                        "py-3 rounded-xl text-center transition-all border",
+                                        landformType === 'earth'
+                                            ? "bg-white/10 border-white/30 text-white"
+                                            : "bg-transparent border-white/5 text-white/30 hover:bg-white/5 hover:text-white/60"
+                                    )}
+                                >
+                                    <span className="text-[10px] font-bold uppercase tracking-wider">Erde</span>
+                                </button>
+                            </div>
+                        </section>
+                    )}
 
                     {/* Modifier-specific controls */}
                     {activeTool === 'modifier' && brushMode === 'place' && (
@@ -222,6 +294,7 @@ export const WorldsEditor: React.FC = () => {
                         </div>
                     </div>
                 </div>
+                )}
             </div>
         </div>
     );
@@ -250,6 +323,21 @@ const SectionHeader = ({ label }: { label: string }) => (
         <span className="w-4 h-px bg-white/20" />
         {label}
     </h3>
+);
+
+const ViewToggleButton = ({ icon: Icon, label, active, onClick }: { icon: LucideIcon; label: string; active: boolean; onClick: () => void }) => (
+    <button
+        onClick={onClick}
+        className={clsx(
+            "flex items-center gap-2 px-5 py-2 rounded-full text-[10px] tracking-[0.2em] transition-all duration-200 uppercase font-bold",
+            active
+                ? "bg-white/15 text-white border border-white/20 shadow-[0_0_12px_rgba(255,255,255,0.06)]"
+                : "text-white/50 hover:text-white/80 hover:bg-white/5 border border-transparent"
+        )}
+    >
+        <Icon size={14} strokeWidth={active ? 2 : 1.5} />
+        {label}
+    </button>
 );
 
 const ModeButton = ({ icon: Icon, label, active, onClick }: { icon: LucideIcon; label: string; active: boolean; onClick: () => void }) => (

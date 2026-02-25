@@ -1,22 +1,30 @@
-import { useRef, useMemo } from 'react';
+import { useRef, useMemo, useEffect } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { Sphere, MeshDistortMaterial, Torus } from '@react-three/drei';
 import * as THREE from 'three';
 import { type CelestialBody, DEFAULT_VISUAL_SETTINGS } from '../../store/useStore';
+import { createAtmosphereMaterial } from '../../shaders/atmosphereFresnel';
+import { injectEarthBlend } from '../../shaders/earthBlendInjection';
+import { getSharedEarthTexture } from '../../utils/earthTexture';
 
 interface CelestialBodyProps {
     body: CelestialBody;
     isSelected: boolean;
     onClick: () => void;
+    worldTexture?: THREE.CanvasTexture | null;
+    worldNormalMap?: THREE.CanvasTexture | null;
+    worldRoughnessMap?: THREE.CanvasTexture | null;
+    worldEarthMaskMap?: THREE.CanvasTexture | null;
 }
 
-export const CelestialBodyComponent: React.FC<CelestialBodyProps> = ({ body, isSelected, onClick }) => {
+export const CelestialBodyComponent: React.FC<CelestialBodyProps> = ({ body, isSelected, onClick, worldTexture, worldNormalMap, worldRoughnessMap, worldEarthMaskMap }) => {
     const meshRef = useRef<THREE.Mesh>(null);
     const groupRef = useRef<THREE.Group>(null);
     const coreRef = useRef<THREE.Mesh>(null);
     const atmoRef = useRef<THREE.Mesh>(null);
 
     const surfaceRef = useRef<THREE.MeshStandardMaterial>(null);
+    const planetSurfaceRef = useRef<THREE.MeshStandardMaterial>(null);
     const coronaRef = useRef<THREE.Material>(null);
 
     const vs = body.visualSettings || DEFAULT_VISUAL_SETTINGS;
@@ -87,25 +95,61 @@ export const CelestialBodyComponent: React.FC<CelestialBodyProps> = ({ body, isS
         }
 
         const typeProps: Record<string, SurfaceProps> = {
-            rocky: { roughness: 0.8, metalness: 0.2 },
-            lava: { roughness: 0.4, metalness: 0.1, emissive: '#ff4400', emissiveIntensity: 0.8 },
-            ice: { roughness: 0.1, metalness: 0.1, transparent: true, opacity: 0.85 },
-            ocean: { roughness: 0.0, metalness: 0.3, transparent: true, opacity: 0.9 },
+            rocky:   { roughness: 0.8, metalness: 0.2 },
+            lava:    { roughness: 0.4, metalness: 0.1, emissive: '#ff4400', emissiveIntensity: 0.3 },
+            ice:     { roughness: 0.1, metalness: 0.1, transparent: true, opacity: 0.85 },
+            ocean:   { roughness: 0.0, metalness: 0.3, transparent: true, opacity: 0.9 },
+            sand:    { roughness: 0.9, metalness: 0.05 },
+            metal:   { roughness: 0.3, metalness: 0.7 },
+            crystal: { roughness: 0.15, metalness: 0.4, emissive: '#6040a0', emissiveIntensity: 0.15 },
+            organic: { roughness: 0.7, metalness: 0.05, emissive: '#204010', emissiveIntensity: 0.1 },
             gaseous: { roughness: 1.0, metalness: 0.0, transparent: true, opacity: 0.6 },
         };
 
         const surfaceType = vs?.surface.type || 'rocky';
         const props: SurfaceProps = typeProps[surfaceType] ?? { roughness: 0.7, metalness: 0.2 };
+        const hasTexture = !!worldTexture;
+
+        const hasNormal = !!worldNormalMap;
+        const hasRoughness = !!worldRoughnessMap;
 
         return (
             <meshStandardMaterial
-                color={body.color}
-                transparent={isHighEnergyCore || props.transparent}
-                opacity={props.opacity || surfaceOpacity}
-                {...props}
+                ref={planetSurfaceRef}
+                map={hasTexture ? worldTexture : undefined}
+                normalMap={hasNormal ? worldNormalMap : undefined}
+                normalScale={hasNormal ? new THREE.Vector2(1.2, 1.2) : undefined}
+                roughnessMap={hasRoughness ? worldRoughnessMap : undefined}
+                color={hasTexture ? '#ffffff' : body.color}
+                roughness={hasRoughness ? 1.0 : props.roughness}
+                metalness={hasTexture ? 0.05 : props.metalness}
+                emissive={props.emissive ?? '#000000'}
+                emissiveIntensity={props.emissiveIntensity ?? 0}
+                transparent={!hasTexture && (isHighEnergyCore || !!props.transparent)}
+                opacity={hasTexture ? 1.0 : (props.opacity ?? surfaceOpacity)}
             />
         );
-    }, [body.type, body.color, vs?.surface.type, isHighEnergyCore, surfaceOpacity]);
+    }, [body.type, body.color, vs?.surface.type, isHighEnergyCore, surfaceOpacity, worldTexture, worldNormalMap, worldRoughnessMap]);
+
+    useEffect(() => {
+        if (body.type === 'sun') return;
+        if (!planetSurfaceRef.current || !worldEarthMaskMap || !worldTexture) return;
+        injectEarthBlend(planetSurfaceRef.current, getSharedEarthTexture(), worldEarthMaskMap, 2.6);
+    }, [body.type, worldEarthMaskMap, worldTexture]);
+
+    const hasAtmosphere = vs?.atmosphere.presence !== 'none';
+    const atmoMaterial = useMemo(() => {
+        if (!hasAtmosphere || body.type === 'sun') return null;
+        const intensity =
+            vs.atmosphere.presence === 'thin' ? 0.3 :
+            vs.atmosphere.presence === 'moderate' ? 0.5 :
+            vs.atmosphere.presence === 'dense' ? 0.8 : 0.2;
+        return createAtmosphereMaterial(vs.atmosphere.color, intensity, 3.0);
+    }, [hasAtmosphere, body.type, vs.atmosphere.presence, vs.atmosphere.color]);
+
+    useEffect(() => {
+        return () => { atmoMaterial?.dispose(); };
+    }, [atmoMaterial]);
 
     return (
         <group ref={groupRef}>
@@ -186,21 +230,14 @@ export const CelestialBodyComponent: React.FC<CelestialBodyProps> = ({ body, isS
                 )}
             </Sphere>
 
-            {/* LAYER 3: ATMOSPHERE */}
-            {vs?.atmosphere.presence !== 'none' && (
+            {/* LAYER 3: ATMOSPHERE (Fresnel rim-lighting) */}
+            {vs?.atmosphere.presence !== 'none' && atmoMaterial && (
                 <Sphere
                     ref={atmoRef}
                     args={[body.size * 1.1, 64, 64]}
                     position={[body.orbitRadius, 0, 0]}
                 >
-                    <meshStandardMaterial
-                        color={vs.atmosphere.color}
-                        transparent
-                        opacity={vs.atmosphere.presence === 'thin' ? 0.2 : 0.4}
-                        side={THREE.BackSide}
-                        emissive={vs.atmosphere.color}
-                        emissiveIntensity={0.5}
-                    />
+                    <primitive object={atmoMaterial} attach="material" />
                 </Sphere>
             )}
 
