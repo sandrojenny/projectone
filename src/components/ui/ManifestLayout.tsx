@@ -25,7 +25,7 @@ export const ManifestLayout: React.FC<{ children: React.ReactNode }> = ({ childr
     // Initialize Lenis for smooth scrolling
     useEffect(() => {
         // Only init if we are in Manifest mode (UI is visible)
-        if (mode !== 'MANIFEST') return;
+        if (mode !== 'CREATE') return;
 
         const lenis = new Lenis({
             duration: 1.2,
@@ -56,7 +56,7 @@ export const ManifestLayout: React.FC<{ children: React.ReactNode }> = ({ childr
 
     // GSAP fade-in when entering MANIFEST mode (respects reduced motion)
     useEffect(() => {
-        if (mode !== 'MANIFEST' || prefersReducedMotion || !contentRef.current) return;
+        if (mode !== 'CREATE' || prefersReducedMotion || !contentRef.current) return;
         gsap.fromTo(contentRef.current, { opacity: 0 }, { opacity: 1, duration: 0.6, ease: 'power2.out' });
     }, [mode, prefersReducedMotion]);
 
@@ -64,7 +64,7 @@ export const ManifestLayout: React.FC<{ children: React.ReactNode }> = ({ childr
         <div
             className={clsx(
                 "relative z-10 w-full h-screen transition-opacity duration-1000 flex overflow-hidden",
-                mode === 'MANIFEST' ? 'opacity-100' : 'opacity-0 pointer-events-none'
+                mode === 'CREATE' ? 'opacity-100' : 'opacity-0 pointer-events-none'
             )}
         >
             {/* Fixed Sidebar */}

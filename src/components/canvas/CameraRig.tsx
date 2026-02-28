@@ -12,7 +12,7 @@ export const CameraRig = () => {
         let targetZ = 6;
         let targetY = 0;
 
-        if (currentMode === 'MANIFEST') {
+        if (currentMode === 'CREATE') {
             // "Zoom in" drastically when scrolling down
             // Start at 6, zoom into 3 at max scroll
             targetZ = 6 - (scrollProgress * 3);

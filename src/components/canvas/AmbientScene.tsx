@@ -17,7 +17,7 @@ const SceneContent = () => {
     // 2. Show in Dashboard
     // 3. Show in Cosmos Overview (activeView === COSMOS && no cosmos selected)
     const showMesh =
-        mode !== 'MANIFEST' ||
+        mode !== 'CREATE' ||
         activeView === 'DASHBOARD' ||
         (activeView === 'COSMOS' && selectedCosmosId === null);
 

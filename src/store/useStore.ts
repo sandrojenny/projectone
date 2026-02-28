@@ -9,7 +9,7 @@ import type { WorldData } from '../utils/worldMigration';
 // 1. Grundkonfiguration – TypeScript-Interfaces (Phase 1 PDF)
 // ---------------------------------------------------------------------------
 
-export type AppMode = 'INTRO' | 'COSMIC' | 'MANIFEST';
+export type AppMode = 'MODE_SELECTION' | 'PLAY' | 'CREATE';
 
 export type ViewType = 'DASHBOARD' | 'COSMOS' | 'WIKI' | 'SETTINGS' | 'WORLDS' | 'MARKETPLACE' | 'SPECIES';
 
@@ -207,6 +207,21 @@ export interface PlayerState {
     experience: number;
 }
 
+export type PlayView = 'TRAVEL' | 'PLANET' | 'BOARD';
+export type TravelViewMode = 'COCKPIT_3D' | 'SHIP_ISO';
+export type TribeFocus = 'expansion' | 'science' | 'trade' | 'military';
+
+export interface ShipStatus {
+    fuel: number;
+    morale: number;
+    integrity: number;
+}
+
+export interface TribeState {
+    name: string;
+    focus: TribeFocus;
+}
+
 export interface CreatorProfile {
     tier: CreatorTier;
     publishedWorlds: string[];
@@ -306,6 +321,20 @@ interface AppState {
     discoverRegion: (regionId: string) => void;
     addExperience: (amount: number) => void;
 
+    activePlayView: PlayView;
+    setActivePlayView: (view: PlayView) => void;
+    travelViewMode: TravelViewMode;
+    setTravelViewMode: (mode: TravelViewMode) => void;
+    currentSectorId?: string;
+    setCurrentSector: (id?: string) => void;
+    selectedPlanetId?: string;
+    setSelectedPlanet: (id?: string) => void;
+    shipStatus: ShipStatus;
+    updateShipStatus: (partial: Partial<ShipStatus>) => void;
+    tribe: TribeState;
+    setTribeName: (name: string) => void;
+    setTribeFocus: (focus: TribeFocus) => void;
+
     userProfile: CreatorProfile;
     setCreatorTier: (tier: CreatorTier) => void;
     setSubscriptionActive: (active: boolean) => void;
@@ -397,7 +426,7 @@ function migrateSpeciesToCharacters(state: Record<string, unknown>): void {
 export const useStore = create<AppState>()(
     persist(
         (set) => ({
-            mode: 'INTRO',
+            mode: 'MODE_SELECTION',
             setMode: (mode) => set({ mode }),
 
             activeView: 'DASHBOARD',
@@ -644,6 +673,33 @@ export const useStore = create<AppState>()(
                 },
             })),
 
+            activePlayView: 'TRAVEL',
+            setActivePlayView: (view) => set({ activePlayView: view }),
+            travelViewMode: 'COCKPIT_3D',
+            setTravelViewMode: (mode) => set({ travelViewMode: mode }),
+            currentSectorId: undefined,
+            setCurrentSector: (id) => set({ currentSectorId: id }),
+            selectedPlanetId: undefined,
+            setSelectedPlanet: (id) => set({ selectedPlanetId: id }),
+            shipStatus: {
+                fuel: 78,
+                morale: 64,
+                integrity: 92,
+            },
+            updateShipStatus: (partial) => set((state) => ({
+                shipStatus: { ...state.shipStatus, ...partial },
+            })),
+            tribe: {
+                name: 'Unnamed Tribe',
+                focus: 'science',
+            },
+            setTribeName: (name) => set((state) => ({
+                tribe: { ...state.tribe, name },
+            })),
+            setTribeFocus: (focus) => set((state) => ({
+                tribe: { ...state.tribe, focus },
+            })),
+
             userProfile: {
                 tier: 'BASIC',
                 publishedWorlds: [],
@@ -680,7 +736,7 @@ export const useStore = create<AppState>()(
         }),
         {
             name: 'project-one-storage',
-            version: 3,
+            version: 4,
             storage: createJSONStorage(() => idbStorage),
             partialize: (state) => ({
                 mode: state.mode,
@@ -700,6 +756,12 @@ export const useStore = create<AppState>()(
                 worldZoom: state.worldZoom,
                 worldPan: state.worldPan,
                 playerState: state.playerState,
+                activePlayView: state.activePlayView,
+                travelViewMode: state.travelViewMode,
+                currentSectorId: state.currentSectorId,
+                selectedPlanetId: state.selectedPlanetId,
+                shipStatus: state.shipStatus,
+                tribe: state.tribe,
                 userProfile: state.userProfile,
                 marketplaceList: state.marketplaceList,
             }),
@@ -711,6 +773,9 @@ export const useStore = create<AppState>()(
                 migrateCosmosBodiesAndVisual(state);
                 if (version < 3 && state.speciesList) {
                     migrateSpeciesToCharacters(state);
+                }
+                if (version < 4) {
+                    state.mode = 'MODE_SELECTION';
                 }
                 if (!state.playerState) {
                     state.playerState = {
@@ -728,6 +793,10 @@ export const useStore = create<AppState>()(
                 if (!state.characterList) state.characterList = [];
                 if (!state.familyNames) state.familyNames = {};
                 if (!state.familyCrests) state.familyCrests = {};
+                if (!state.activePlayView) state.activePlayView = 'TRAVEL';
+                if (!state.travelViewMode) state.travelViewMode = 'COCKPIT_3D';
+                if (!state.shipStatus) state.shipStatus = { fuel: 78, morale: 64, integrity: 92 };
+                if (!state.tribe) state.tribe = { name: 'Unnamed Tribe', focus: 'science' };
                 return state as unknown as AppState;
             },
         }

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { LayoutGrid, BookOpen, Settings, Orbit, ChevronLeft, ChevronRight, Circle, Store, Dna, type LucideIcon } from 'lucide-react';
+import { LayoutGrid, BookOpen, Settings, Orbit, ChevronLeft, ChevronRight, Circle, Store, Dna, Home, type LucideIcon } from 'lucide-react';
 import { clsx } from 'clsx';
 import { useStore } from '../../store/useStore';
 
@@ -39,11 +39,17 @@ const NavItem = ({
 
 export const Sidebar = () => {
     const [isCollapsed, setIsCollapsed] = useState(false);
-    const { activeView, setActiveView, setSelectedCosmos } = useStore();
+    const { activeView, setActiveView, setSelectedCosmos, setMode } = useStore();
 
     const handleNav = (view: Parameters<typeof setActiveView>[0]) => {
         setSelectedCosmos(null);
         setActiveView(view);
+    };
+
+    const handleBackToStartscreen = () => {
+        setSelectedCosmos(null);
+        setActiveView('DASHBOARD');
+        setMode('MODE_SELECTION');
     };
 
     return (
@@ -113,6 +119,12 @@ export const Sidebar = () => {
 
             <div className="space-y-2">
                 <div className="w-full h-px bg-white/10 my-4" />
+                <NavItem
+                    icon={Home}
+                    label="Startscreen"
+                    collapsed={isCollapsed}
+                    onClick={handleBackToStartscreen}
+                />
                 <NavItem
                     icon={Store}
                     label="Marketplace"
