@@ -1,12 +1,15 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useStore } from '../../store/useStore';
+import { exportMapAsPng } from '../../utils/exportMap';
 import type { ModifierType, ModifierDensity } from '../../store/useStore';
 import type { BrushSize, LandformType } from '../../utils/worldBrush';
-import { ArrowLeft, Mountain, Layers, ZoomIn, Plus, Minus, Info, Eraser, Stamp, Grid3x3, Diamond, Globe, type LucideIcon } from 'lucide-react';
+import { ArrowLeft, Mountain, Layers, ZoomIn, Plus, Minus, Info, Eraser, Stamp, Grid3x3, Diamond, Globe, Download, Play, Square, type LucideIcon } from 'lucide-react';
 import { clsx } from 'clsx';
 import { GridCanvas } from './GridCanvas';
 import { IsometricCanvas } from './IsometricCanvas';
 import { PlanetViewCanvas } from './PlanetViewCanvas';
+import { PlayModeOverlay } from './PlayModeOverlay';
+import { PlanetConfigPanel } from './PlanetConfigPanel';
 import type { EditorTool, BrushMode } from './GridCanvas';
 
 const MODIFIER_META: Array<{ value: ModifierType; label: string; description: string; color: string }> = [
@@ -35,6 +38,10 @@ export const WorldsEditor: React.FC = () => {
         setWorldPan,
         worldViewMode,
         setWorldViewMode,
+        isPlayMode,
+        setIsPlayMode,
+        worldsData,
+        setPlayerPosition,
     } = useStore();
 
     const [activeTool, setActiveTool] = useState<EditorTool>('landform');
@@ -44,18 +51,50 @@ export const WorldsEditor: React.FC = () => {
     const [modifierBrushSize, setModifierBrushSize] = useState<BrushSize>(3);
     const [modifierType, setModifierType] = useState<ModifierType>('forest');
     const [modifierDensity, setModifierDensity] = useState<ModifierDensity>('medium');
+    const canvasContainerRef = useRef<HTMLDivElement>(null);
+
+    useEffect(() => {
+        if (activeWorldPlanetId && isPlayMode) {
+            const world = worldsData[activeWorldPlanetId];
+            const cells = world?.cells ?? {};
+            const firstLand = Object.keys(cells).find((k) => cells[k]?.terrain !== 'water');
+            if (firstLand) {
+                const [col, row] = firstLand.split(',').map(Number);
+                setPlayerPosition(activeWorldPlanetId, { col, row });
+            }
+        }
+    }, [activeWorldPlanetId, isPlayMode]);
 
     const planet = cosmosList
-        .flatMap(c => c.celestialBodies || [])
+        .flatMap(c => c.bodies || [])
         .find(b => b.id === activeWorldPlanetId);
+    const currentCosmos = cosmosList.find(c => c.bodies?.some(b => b.id === activeWorldPlanetId));
 
-    if (!planet) return (
+    if (!planet || !currentCosmos) return (
         <div className="flex-1 flex items-center justify-center bg-parchment text-[#3a352f]/20">
             Fetching celestial coordinates...
         </div>
     );
 
     const currentBrushSize = activeTool === 'landform' ? landformBrushSize : modifierBrushSize;
+
+    // Phase 4: Keyboard shortcuts for brush sizes and tool switching
+    useEffect(() => {
+        const sizes = activeTool === 'landform' ? LANDFORM_SIZES : MODIFIER_SIZES;
+        const setSize = activeTool === 'landform' ? setLandformBrushSize : setModifierBrushSize;
+
+        const handler = (e: KeyboardEvent) => {
+            if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+            if (e.key === '1' && sizes.includes(1)) setSize(1);
+            else if (e.key === '3' && sizes.includes(3)) setSize(3);
+            else if (e.key === '5' && sizes.includes(5)) setSize(5);
+            else if (e.key === '7' && sizes.includes(7)) setSize(7);
+            else if (e.key === 'l' || e.key === 'L') { setActiveTool('landform'); setBrushMode('place'); }
+            else if (e.key === 'm' || e.key === 'M') { setActiveTool('modifier'); setBrushMode('place'); }
+        };
+        window.addEventListener('keydown', handler);
+        return () => window.removeEventListener('keydown', handler);
+    }, [activeTool]);
 
     return (
         <div className="fixed inset-0 z-20 bg-[#0a0a0a] flex overflow-hidden font-sans text-cosmic-dust">
@@ -75,30 +114,46 @@ export const WorldsEditor: React.FC = () => {
                     <div className="flex flex-col">
                         <h1 className="carto-label text-sm font-bold text-white uppercase tracking-[0.4em]">{planet.name}</h1>
                         <span className="text-[9px] italic text-white/40 font-medium">
-                            {planet.visualSettings.surface.type} surface &middot; {worldViewMode === 'planet' ? 'Orbital' : worldViewMode === 'isometric' ? 'Isometric' : 'Cartographic'} Survey
+                            {planet.visual.surface.type} surface &middot; {worldViewMode === 'planet' ? 'Orbital' : worldViewMode === 'isometric' ? 'Isometric' : 'Cartographic'} Survey
                         </span>
                     </div>
                 </div>
 
-                <div className="flex bg-black/40 backdrop-blur-xl p-1 rounded-full border border-white/15 shadow-lg shadow-black/20">
-                    <ViewToggleButton
-                        icon={Globe}
-                        label="Planet"
-                        active={worldViewMode === 'planet'}
-                        onClick={() => setWorldViewMode('planet')}
-                    />
-                    <ViewToggleButton
-                        icon={Grid3x3}
-                        label="Cartographic"
-                        active={worldViewMode === 'cartographic'}
-                        onClick={() => setWorldViewMode('cartographic')}
-                    />
-                    <ViewToggleButton
-                        icon={Diamond}
-                        label="Isometric"
-                        active={worldViewMode === 'isometric'}
-                        onClick={() => setWorldViewMode('isometric')}
-                    />
+                <div className="flex items-center gap-4">
+                    <div className="flex bg-black/40 backdrop-blur-xl p-1 rounded-full border border-white/15 shadow-lg shadow-black/20">
+                        <ViewToggleButton
+                            icon={Globe}
+                            label="Planet"
+                            active={worldViewMode === 'planet'}
+                            onClick={() => { setWorldViewMode('planet'); setIsPlayMode(false); }}
+                        />
+                        <ViewToggleButton
+                            icon={Grid3x3}
+                            label="Cartographic"
+                            active={worldViewMode === 'cartographic'}
+                            onClick={() => { setWorldViewMode('cartographic'); setIsPlayMode(false); }}
+                        />
+                        <ViewToggleButton
+                            icon={Diamond}
+                            label="Isometric"
+                            active={worldViewMode === 'isometric'}
+                            onClick={() => setWorldViewMode('isometric')}
+                        />
+                    </div>
+                    {worldViewMode === 'isometric' && (
+                        <button
+                            onClick={() => setIsPlayMode(!isPlayMode)}
+                            className={clsx(
+                                "flex items-center gap-2 px-5 py-2 rounded-full text-[10px] tracking-[0.2em] uppercase font-bold transition-all border",
+                                isPlayMode
+                                    ? "bg-amber-500/20 text-amber-400 border-amber-500/40"
+                                    : "bg-white/5 text-white/60 hover:text-white border-white/10"
+                            )}
+                        >
+                            {isPlayMode ? <Square size={14} /> : <Play size={14} />}
+                            {isPlayMode ? 'Editor' : 'Play'}
+                        </button>
+                    )}
                 </div>
 
                 {worldViewMode !== 'planet' ? (
@@ -117,6 +172,14 @@ export const WorldsEditor: React.FC = () => {
                         >
                             Reset View
                         </button>
+                        <button
+                            onClick={() => exportMapAsPng(canvasContainerRef)}
+                            className="flex items-center gap-2 px-6 py-2 bg-white/5 hover:bg-white/10 text-[10px] carto-label font-bold text-white uppercase tracking-[0.3em] transition-all border border-white/20 rounded-sm"
+                            title="Export map as PNG (1, 3, 5, 7 = brush size; L = landform, M = modifier)"
+                        >
+                            <Download size={14} />
+                            Export PNG
+                        </button>
                     </div>
                 ) : (
                     <div className="w-[200px]" />
@@ -125,8 +188,8 @@ export const WorldsEditor: React.FC = () => {
 
             {/* Main Content Area */}
             <div className="flex-1 flex mt-16 overflow-hidden">
-                {/* Left Toolbelt (hidden in planet view) */}
-                {worldViewMode !== 'planet' && (
+                {/* Left Toolbelt (hidden in planet view and play mode) */}
+                {worldViewMode !== 'planet' && !isPlayMode && (
                     <div className="w-20 bg-black/20 border-r border-white/5 flex flex-col items-center py-8 gap-8">
                         <VerticalTool icon={Mountain} active={activeTool === 'landform'} label="Landform" onClick={() => { setActiveTool('landform'); setBrushMode('place'); }} />
                         <VerticalTool icon={Layers} active={activeTool === 'modifier'} label="Modifier" onClick={() => { setActiveTool('modifier'); setBrushMode('place'); }} />
@@ -135,18 +198,22 @@ export const WorldsEditor: React.FC = () => {
                 )}
 
                 {/* Center: Canvas */}
-                <div className="flex-1 relative overflow-hidden">
+                <div ref={canvasContainerRef} className="flex-1 relative overflow-hidden">
                     {worldViewMode === 'planet' ? (
                         <PlanetViewCanvas />
                     ) : worldViewMode === 'isometric' ? (
-                        <IsometricCanvas
-                            activeTool={activeTool}
-                            brushSize={currentBrushSize}
-                            brushMode={brushMode}
-                            modifierType={modifierType}
-                            modifierDensity={modifierDensity}
-                            landformType={landformType}
-                        />
+                        <>
+                            <IsometricCanvas
+                                activeTool={activeTool}
+                                brushSize={currentBrushSize}
+                                brushMode={brushMode}
+                                modifierType={modifierType}
+                                modifierDensity={modifierDensity}
+                                landformType={landformType}
+                                isPlayMode={isPlayMode}
+                            />
+                            {isPlayMode && <PlayModeOverlay />}
+                        </>
                     ) : (
                         <GridCanvas
                             activeTool={activeTool}
@@ -160,10 +227,13 @@ export const WorldsEditor: React.FC = () => {
                     <div className="absolute inset-0 pointer-events-none shadow-[inset_0_0_100px_rgba(0,0,0,0.08)]" />
                 </div>
 
-                {/* Right Panel (hidden in planet view) */}
-                {worldViewMode !== 'planet' && (
+                {/* Right Panel: Planet config (planet view only) or Map controls (cartographic/isometric). Hidden in play mode. */}
+                {!isPlayMode && (
                 <div className="w-80 bg-black/20 border-l border-white/5 flex flex-col p-8 space-y-10 overflow-y-auto no-scrollbar">
-                    {/* Mode toggle: Place / Erase */}
+                    {worldViewMode === 'planet' ? (
+                        <PlanetConfigPanel bodyId={planet.id} cosmosId={currentCosmos.id} />
+                    ) : (
+                    <>
                     <section>
                         <SectionHeader label="Mode" />
                         <div className="flex gap-2">
@@ -293,6 +363,8 @@ export const WorldsEditor: React.FC = () => {
                             </p>
                         </div>
                     </div>
+                    </>
+                    )}
                 </div>
                 )}
             </div>

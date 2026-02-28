@@ -6,7 +6,7 @@ import {
     Aperture, Wind, CircleDot, Zap, Sun, Activity, Sparkles, Monitor,
     type LucideIcon
 } from 'lucide-react';
-import { useStore, DEFAULT_VISUAL_SETTINGS, type VisualSettings } from '../../store/useStore';
+import { useStore, DEFAULT_VISUAL_SETTINGS, type VisualSettings, type CoreType, type CorePulse, type SurfaceType, type SurfacePattern, type AtmoPresence, type RingPresence } from '../../store/useStore';
 import { CelestialBodyComponent } from '../canvas/CelestialBody';
 import { GlassPanel } from '../ui/GlassPanel';
 import { PlanetColorPicker } from './PlanetColorPicker';
@@ -33,24 +33,22 @@ export const PlanetDesigner: React.FC = () => {
     const [isPhysicalExpanded, setIsPhysicalExpanded] = useState(false);
 
     const currentCosmos = cosmosList.find(c => c.id === selectedCosmosId);
-    const body = currentCosmos?.celestialBodies.find(b => b.id === designingBodyId);
+    const body = currentCosmos?.bodies.find(b => b.id === designingBodyId);
 
     if (!body || !selectedCosmosId) return null;
 
-    // Safety fallback for visual settings
-    const vs = body.visualSettings || DEFAULT_VISUAL_SETTINGS;
+    const vs = body.visual || DEFAULT_VISUAL_SETTINGS;
 
-    // We create a mock "central" body for the Designer View so it sits at 0,0,0
     const designerBody = {
         ...body,
-        visualSettings: vs, // Use the safety fallback here too
+        visual: vs,
         orbitRadius: 0,
-        orbitSpeed: 0, // Keep it static in designer for better editing
+        orbitSpeed: 0,
     };
 
     const updateVisual = (updates: Partial<VisualSettings>) => {
         updateCelestialBody(selectedCosmosId, body.id, {
-            visualSettings: {
+            visual: {
                 ...vs,
                 ...updates
             }
@@ -141,7 +139,7 @@ export const PlanetDesigner: React.FC = () => {
                                         {['solid', 'molten', 'dual', 'energy', 'hollow'].map(type => (
                                             <button
                                                 key={type}
-                                                onClick={() => updateVisual({ core: { ...vs.core, type } })}
+                                                onClick={() => updateVisual({ core: { ...vs.core, type: type as CoreType } })}
                                                 className={`px-3 py-2 rounded-lg text-[10px] uppercase tracking-wider transition-all ${vs.core.type === type
                                                     ? 'bg-orange-500/20 border border-orange-500/40 text-orange-300'
                                                     : 'bg-white/5 border border-white/5 text-white/30 hover:bg-white/10'
@@ -157,7 +155,7 @@ export const PlanetDesigner: React.FC = () => {
                                             {['static', 'slow', 'rhythmic', 'chaotic'].map(pulse => (
                                                 <button
                                                     key={pulse}
-                                                    onClick={() => updateVisual({ core: { ...vs.core, pulse } })}
+                                                    onClick={() => updateVisual({ core: { ...vs.core, pulse: pulse as CorePulse } })}
                                                     className={`flex-1 py-1.5 rounded-md text-[8px] uppercase font-bold transition-all ${vs.core.pulse === pulse
                                                             ? 'bg-orange-500/40 text-white'
                                                             : 'bg-white/5 text-white/20'
@@ -186,14 +184,14 @@ export const PlanetDesigner: React.FC = () => {
                             <div className="animate-in fade-in slide-in-from-top-2 duration-300 space-y-4">
                                 <GlassPanel className="p-6">
                                     <PlanetColorPicker
-                                        color={body.color}
+                                        color={body.color ?? '#8B7355'}
                                         onChange={(color) => updateCelestialBody(selectedCosmosId, body.id, { color })}
                                     />
                                     <div className="mt-6 grid grid-cols-3 gap-2">
                                         {['rocky', 'lava', 'ice', 'ocean', 'sand', 'metal', 'crystal', 'organic', 'gaseous'].map(type => (
                                             <button
                                                 key={type}
-                                                onClick={() => updateVisual({ surface: { ...vs.surface, type } })}
+                                                onClick={() => updateVisual({ surface: { ...vs.surface, type: type as SurfaceType } })}
                                                 className={`py-2 rounded-lg text-[8px] uppercase font-bold border transition-all ${vs.surface.type === type
                                                         ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-300'
                                                         : 'bg-white/5 border-transparent text-white/20 hover:bg-white/10'
@@ -213,7 +211,7 @@ export const PlanetDesigner: React.FC = () => {
                                                 {['smooth', 'cratered', 'fractured', 'spiral', 'hexagonal', 'cellular'].map(pattern => (
                                                     <button
                                                         key={pattern}
-                                                        onClick={() => updateVisual({ surface: { ...vs.surface, pattern } })}
+                                                        onClick={() => updateVisual({ surface: { ...vs.surface, pattern: pattern as SurfacePattern } })}
                                                         className={`py-2 rounded px-2 text-[8px] uppercase transition-all ${vs.surface.pattern === pattern
                                                                 ? 'bg-emerald-500/40 text-white'
                                                                 : 'bg-white/5 text-white/20'
@@ -248,7 +246,7 @@ export const PlanetDesigner: React.FC = () => {
                                             {['none', 'thin', 'moderate', 'dense', 'opaque'].map(p => (
                                                 <div
                                                     key={p}
-                                                    onClick={() => updateVisual({ atmosphere: { ...vs.atmosphere, presence: p } })}
+                                                    onClick={() => updateVisual({ atmosphere: { ...vs.atmosphere, presence: p as AtmoPresence } })}
                                                     className={`w-6 h-1.5 rounded-full cursor-pointer transition-all ${vs.atmosphere.presence === p ? 'bg-cyan-400' : 'bg-white/10'
                                                         }`}
                                                 />
@@ -276,7 +274,7 @@ export const PlanetDesigner: React.FC = () => {
                                         {['none', 'single', 'double', 'multi'].map(p => (
                                             <button
                                                 key={p}
-                                                onClick={() => updateVisual({ rings: { ...vs.rings, presence: p } })}
+                                                onClick={() => updateVisual({ rings: { ...vs.rings, presence: p as RingPresence } })}
                                                 className={`flex-1 py-4 rounded-xl border transition-all flex flex-col items-center gap-2 ${vs.rings.presence === p
                                                         ? 'bg-amber-500/20 border-amber-500/40 text-amber-300'
                                                         : 'bg-white/5 border-transparent text-white/20'
@@ -382,6 +380,40 @@ export const PlanetDesigner: React.FC = () => {
                                             className="w-full h-1.5 bg-white/10 rounded-lg appearance-none cursor-pointer accent-indigo-500 hover:accent-indigo-400 transition-all"
                                         />
                                     </div>
+                                    {body.orbitRadius > 0 && (
+                                    <>
+                                    <div>
+                                        <div className="flex justify-between items-end mb-3">
+                                            <label className="text-[10px] text-white/40 uppercase tracking-widest font-semibold">Position (Grad)</label>
+                                            <span className="text-[10px] text-white/20 font-mono bg-white/5 px-2 py-0.5 rounded">{Math.round((body.orbitAngle ?? 0) % 360)}°</span>
+                                        </div>
+                                        <input
+                                            type="range"
+                                            min="0"
+                                            max="350"
+                                            step="10"
+                                            value={Math.min(350, Math.max(0, (body.orbitAngle ?? 0) % 360))}
+                                            onChange={(e) => updateCelestialBody(selectedCosmosId, body.id, { orbitAngle: parseInt(e.target.value, 10) })}
+                                            className="w-full h-1.5 bg-white/10 rounded-lg appearance-none cursor-pointer accent-indigo-500 hover:accent-indigo-400 transition-all"
+                                        />
+                                    </div>
+                                    <div>
+                                        <div className="flex justify-between items-end mb-3">
+                                            <label className="text-[10px] text-white/40 uppercase tracking-widest font-semibold">Umlaufgeschwindigkeit</label>
+                                            <span className="text-[10px] text-white/20 font-mono bg-white/5 px-2 py-0.5 rounded">{(body.orbitSpeed ?? 0.5).toFixed(1)}</span>
+                                        </div>
+                                        <input
+                                            type="range"
+                                            min="0.1"
+                                            max="1.5"
+                                            step="0.1"
+                                            value={Math.min(1.5, Math.max(0.1, body.orbitSpeed ?? 0.5))}
+                                            onChange={(e) => updateCelestialBody(selectedCosmosId, body.id, { orbitSpeed: parseFloat(e.target.value) })}
+                                            className="w-full h-1.5 bg-white/10 rounded-lg appearance-none cursor-pointer accent-indigo-500 hover:accent-indigo-400 transition-all"
+                                        />
+                                    </div>
+                                    </>
+                                    )}
 
                                     <div className="p-4 rounded-xl bg-indigo-500/5 border border-indigo-500/10">
                                         <div className="flex items-center gap-2 mb-2">

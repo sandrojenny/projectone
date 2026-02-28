@@ -16,6 +16,10 @@ export interface IsoElevatedTile {
     rightFace: [IsoPoint, IsoPoint, IsoPoint, IsoPoint];
 }
 
+/**
+ * Strategic API for Creators: Convert grid coordinates to isometric screen position.
+ * Diamond projection: (col, row) → (x, y) for 2D canvas rendering.
+ */
 export function gridToIso(
     col: number,
     row: number,
@@ -28,6 +32,10 @@ export function gridToIso(
     };
 }
 
+/**
+ * Strategic API for Creators: Convert isometric screen coordinates back to grid indices.
+ * Inverse of gridToIso for hit-testing and brush placement.
+ */
 export function isoToGrid(
     screenX: number,
     screenY: number,
@@ -41,6 +49,11 @@ export function isoToGrid(
     return { col: Math.floor(col), row: Math.floor(row) };
 }
 
+/**
+ * Strategic API for Creators: Return diamond geometry for a tile.
+ * Use with traceDiamond(ctx, getIsoDiamondPath(...)) to draw the tile outline.
+ * Satisfies the traceDiamond geometry requirement (Diamond-Projektion).
+ */
 export function getIsoDiamondPath(
     col: number,
     row: number,
@@ -59,6 +72,11 @@ export function getIsoDiamondPath(
     };
 }
 
+/**
+ * Strategic API for Creators: Return elevated tile geometry (top face + side quads).
+ * Use traceDiamond(ctx, topFace) for the top, traceQuad(ctx, leftFace/rightFace) for sides.
+ * Satisfies the traceQuad geometry requirement for elevation rendering.
+ */
 export function getIsoElevatedTile(
     col: number,
     row: number,
@@ -86,6 +104,10 @@ export function getIsoElevatedTile(
     };
 }
 
+/**
+ * Strategic API for Creators: Draw a diamond path on the canvas.
+ * Call ctx.beginPath() before; use with getIsoDiamondPath() for geometry.
+ */
 export function traceDiamond(
     ctx: CanvasRenderingContext2D,
     diamond: IsoDiamond,
@@ -97,6 +119,10 @@ export function traceDiamond(
     ctx.closePath();
 }
 
+/**
+ * Strategic API for Creators: Draw a quad (4-point polygon) path on the canvas.
+ * Call ctx.beginPath() before; use with getIsoElevatedTile() leftFace/rightFace for geometry.
+ */
 export function traceQuad(
     ctx: CanvasRenderingContext2D,
     points: [IsoPoint, IsoPoint, IsoPoint, IsoPoint],

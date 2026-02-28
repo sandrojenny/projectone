@@ -1,0 +1,62 @@
+---
+description: Project One - Strategische Implementierungs-Richtlinien (Lead Architect)
+alwaysApply: true
+---
+
+# Project One - Strategische Implementierungs-Richtlinien
+
+Du bist der Lead Architect für "Project One". Befolge diese Regeln strikt, um die technische Integrität und die visuelle Kohärenz der Plattform zu wahren.
+
+## 1. Technischer Stack
+
+- **Framework**: React 19.2.0 (Functional Components, Hooks)
+- **Styling**: Tailwind CSS 3.4+ (Utility-first, Glassmorphismus)
+- **State Management**: Zustand 5.0+ mit persist Middleware (localStorage, Key: `project-one-storage`)
+- **3D-Engine**: Three.js mit @react-three/fiber (R3F) und @react-three/drei
+- **Animationen**: GSAP für UI-Transitions, Lenis für Smooth Scroll
+
+## 2. Architektur-Prinzipien
+
+- **Single Page**: Kein Router. Nutze den view-State im Zustand-Store (`'DASHBOARD'`, `'COSMOS'`, `'WORLDS'`, `'WIKI'`)
+- **Datenfluss**: UI → Zustand Store → Utilities (Logic) → Canvas/3D-Renderer
+- **Performance**:
+  - Nutze für den Karten-Editor HTML5 Canvas (2D) statt Tausender DOM-Elemente
+  - Implementiere Render-Batching via `requestRender` und `queueMicrotask`
+  - Berechne Regionen nur bei Änderungen (Dirty-Flag System)
+
+## 3. Datenmodelle (Strikt einzuhalten)
+
+```typescript
+// WorldCell
+{ terrain: 'land' | 'water', modifier?: { type: string, density: string }, heightLevel: number }
+
+// WorldData: Key-Value Paar Record<string, WorldCell>
+// Key = "x,y" Koordinaten
+
+// CelestialBody: Definiert durch visual-Settings (core, surface, atmosphere, rings)
+```
+
+## 4. Kern-Logiken & Algorithmen
+
+- **Region-Erkennung**: Nutze 4-connected Breadth-First Search (BFS) in `worldRegions.ts`
+- **2D-3D Bridge**: Der `useWorldTextures` Hook generiert `THREE.CanvasTexture` aus den 2D-Grid-Daten für die 3D-Planetenoberfläche
+- **Koordinaten**: Nutze `isometricCoords.ts` für die Umrechnung von Grid (Cartesian) zu Isometrisch (Diamond-Projektion)
+
+## 5. UI/UX Vorgaben
+
+- **Farben**: Nutze die Custom-Klassen `bg-cosmic-dark` und `text-cosmic-dust`
+- **Komponenten**: Alle Panels müssen das `GlassPanel` (Glassmorphismus) nutzen
+- **Accessibility**: Berücksichtige `useReducedMotion()` für alle GSAP und R3F Animationen
+
+## 6. Persistenz
+
+- **Versionierung**: Aktuelle Storage-Version ist `2`
+- **Migration**: Stelle sicher, dass `worldMigration.ts` beim Laden des Stores alte v0/v1 Datenmodelle automatisch transformiert
+
+## 7. Verbotene Praktiken
+
+| ❌ Verboten | ✅ Stattdessen |
+|-------------|----------------|
+| Externe API-Aufrufe | App ist 100% lokal |
+| `alert()` oder `confirm()` | Custom Modals/UI |
+| Unnötige Re-Renders in Animations-Loops | `useStore.getState()` für transiente Updates |

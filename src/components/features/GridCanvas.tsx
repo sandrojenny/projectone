@@ -4,10 +4,10 @@ import type { SurfaceType, ModifierType, ModifierDensity } from '../../store/use
 import type { BrushSize, LandformType, WorldCell } from '../../utils/worldBrush';
 import {
     getStampKeys,
-    buildLandformPlaceUpdate,
-    buildLandformEraseKeys,
-    buildModifierApplyUpdate,
-    buildModifierEraseUpdate,
+    placeLand,
+    eraseLand,
+    applyModifier,
+    eraseModifier,
 } from '../../utils/worldBrush';
 import { useRegionEngine } from '../../utils/regionEngine';
 import { parseKey } from '../../utils/worldRegions';
@@ -194,8 +194,8 @@ export const GridCanvas: React.FC<GridCanvasProps> = ({
     const surfaceType: SurfaceType = useMemo(() => {
         if (!activeWorldPlanetId) return 'rocky';
         for (const cosmos of cosmosList) {
-            const body = cosmos.celestialBodies?.find(b => b.id === activeWorldPlanetId);
-            if (body) return body.visualSettings?.surface?.type ?? 'rocky';
+            const body = cosmos.bodies?.find(b => b.id === activeWorldPlanetId);
+            if (body) return body.visual?.surface?.type ?? 'rocky';
         }
         return 'rocky';
     }, [activeWorldPlanetId, cosmosList]);
@@ -213,6 +213,7 @@ export const GridCanvas: React.FC<GridCanvasProps> = ({
     const lastMousePos = useRef({ x: 0, y: 0 });
     const lastStampKey = useRef<string>('');
     const dirtyKeysRef = useRef<Set<string>>(new Set());
+    const pendingStampsRef = useRef<Array<{ col: number; row: number }>>([]);
 
     const tileSize = 64 * worldZoom;
 
@@ -267,6 +268,55 @@ export const GridCanvas: React.FC<GridCanvasProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [cells, gridCols]);
 
+    const flushPendingStamps = React.useCallback(() => {
+        const pending = pendingStampsRef.current;
+        if (pending.length === 0 || !activeWorldPlanetId) return;
+        pendingStampsRef.current = [];
+
+        let current = { ...cellsRef.current };
+        const allEraseKeys: string[] = [];
+
+        for (const { col, row } of pending) {
+            const keys = getStampKeys(col, row, brushSize, gridCols, gridRows);
+            if (keys.length === 0) continue;
+
+            for (const k of keys) dirtyKeysRef.current.add(k);
+
+            if (activeTool === 'landform') {
+                if (brushMode === 'place') {
+                    const update = placeLand(keys, current, landformType);
+                    current = { ...current, ...update };
+                } else {
+                    allEraseKeys.push(...eraseLand(keys));
+                }
+            } else {
+                if (brushMode === 'place') {
+                    const update = applyModifier(keys, current, modifierType, modifierDensity);
+                    if (Object.keys(update).length > 0) {
+                        current = { ...current, ...update };
+                    }
+                } else {
+                    const update = eraseModifier(keys, current);
+                    if (Object.keys(update).length > 0) {
+                        current = { ...current, ...update };
+                    }
+                }
+            }
+        }
+
+        const eraseSet = new Set(allEraseKeys);
+        if (eraseSet.size > 0) {
+            clearWorldCells(activeWorldPlanetId, [...eraseSet]);
+        }
+        const placeUpdate = Object.keys(current).reduce<Record<string, typeof current[string]>>((acc, k) => {
+            if (!eraseSet.has(k) && current[k] !== cellsRef.current[k]) acc[k] = current[k];
+            return acc;
+        }, {});
+        if (Object.keys(placeUpdate).length > 0) {
+            setWorldCells(activeWorldPlanetId, placeUpdate);
+        }
+    }, [activeWorldPlanetId, activeTool, brushSize, brushMode, modifierType, modifierDensity, landformType, gridCols, gridRows, setWorldCells, clearWorldCells]);
+
     const executeStamp = React.useCallback((col: number, row: number) => {
         if (!activeWorldPlanetId) return;
         const stampKey = `${col},${row}`;
@@ -276,26 +326,8 @@ export const GridCanvas: React.FC<GridCanvasProps> = ({
         const keys = getStampKeys(col, row, brushSize, gridCols, gridRows);
         if (keys.length === 0) return;
 
-        const current = cellsRef.current;
-
-        if (activeTool === 'landform') {
-            if (brushMode === 'place') {
-                setWorldCells(activeWorldPlanetId, buildLandformPlaceUpdate(keys, current, landformType));
-            } else {
-                clearWorldCells(activeWorldPlanetId, buildLandformEraseKeys(keys));
-            }
-        } else {
-            if (brushMode === 'place') {
-                const update = buildModifierApplyUpdate(keys, current, modifierType, modifierDensity);
-                if (Object.keys(update).length > 0) setWorldCells(activeWorldPlanetId, update);
-            } else {
-                const update = buildModifierEraseUpdate(keys, current);
-                if (Object.keys(update).length > 0) setWorldCells(activeWorldPlanetId, update);
-            }
-        }
-
-        for (const k of keys) dirtyKeysRef.current.add(k);
-    }, [activeWorldPlanetId, activeTool, brushSize, brushMode, modifierType, modifierDensity, landformType, gridCols, gridRows, setWorldCells, clearWorldCells]);
+        pendingStampsRef.current.push({ col, row });
+    }, [activeWorldPlanetId, brushSize, gridCols, gridRows]);
 
     const handleMouseDown = (e: React.MouseEvent) => {
         if (e.button === 1 || (e.button === 0 && e.altKey)) {
@@ -333,11 +365,9 @@ export const GridCanvas: React.FC<GridCanvasProps> = ({
     };
 
     const handleMouseUp = () => {
-        if (isStamping && dirtyKeysRef.current.size > 0) {
+        flushPendingStamps();
+        if (isStamping) {
             pipeline.endPreview();
-            engine.recalculate(cellsRef.current, gridCols);
-            const affected = engine.getAffectedRegions(dirtyKeysRef.current);
-            pipeline.requestRender(affected);
             dirtyKeysRef.current = new Set();
         }
         setIsDragging(false);
@@ -368,6 +398,7 @@ export const GridCanvas: React.FC<GridCanvasProps> = ({
     // --- Tile elements ----------------------------------------------------
 
     const tileElements = useMemo(() => {
+        if (USE_CANVAS_RENDERER) return null;
         return Array.from({ length: gridCols * gridRows }).map((_, i) => {
             const col = i % gridCols;
             const row = Math.floor(i / gridCols);

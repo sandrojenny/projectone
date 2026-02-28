@@ -27,7 +27,7 @@ export const CelestialBodyComponent: React.FC<CelestialBodyProps> = ({ body, isS
     const planetSurfaceRef = useRef<THREE.MeshStandardMaterial>(null);
     const coronaRef = useRef<THREE.Material>(null);
 
-    const vs = body.visualSettings || DEFAULT_VISUAL_SETTINGS;
+    const vs = body.visual || DEFAULT_VISUAL_SETTINGS;
 
     // Derived properties for visual fidelity
     const isHighEnergyCore = ['molten', 'energy', 'dual'].includes(vs.core.type);
@@ -38,7 +38,9 @@ export const CelestialBodyComponent: React.FC<CelestialBodyProps> = ({ body, isS
         const time = state.clock.elapsedTime;
 
         if (groupRef.current && body.orbitRadius > 0) {
-            groupRef.current.rotation.y += delta * body.orbitSpeed * 0.5;
+            const angleDeg = body.orbitAngle ?? 0;
+            const angleRad = (angleDeg * Math.PI) / 180;
+            groupRef.current.rotation.y = angleRad + time * (body.orbitSpeed ?? 0) * 0.5;
         }
 
         // Self rotation logic

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { LayoutGrid, BookOpen, Settings, Layers, ChevronLeft, ChevronRight, Box, type LucideIcon } from 'lucide-react';
+import { LayoutGrid, BookOpen, Settings, Orbit, ChevronLeft, ChevronRight, Circle, Store, Dna, type LucideIcon } from 'lucide-react';
 import { clsx } from 'clsx';
 import { useStore } from '../../store/useStore';
 
@@ -8,13 +8,15 @@ const NavItem = ({
     label,
     active = false,
     collapsed = false,
-    onClick
+    onClick,
+    isSubItem = false,
 }: {
     icon: LucideIcon,
     label: string,
     active?: boolean,
     collapsed?: boolean,
-    onClick?: () => void
+    onClick?: () => void,
+    isSubItem?: boolean,
 }) => (
     <button
         onClick={onClick}
@@ -22,12 +24,13 @@ const NavItem = ({
         className={clsx(
             "flex items-center gap-3 p-3 rounded-lg transition-all duration-200 group bg-transparent border-none outline-none shadow-none ring-0 focus:ring-0 focus:outline-none focus:shadow-none hover:ring-0 hover:outline-none hover:shadow-none active:ring-0 active:outline-none active:shadow-none",
             active ? "text-white" : "text-white/60 hover:text-white",
-            collapsed ? "justify-center w-full" : "w-full"
+            collapsed ? "justify-center w-full" : "w-full",
+            isSubItem && "pl-8"
         )}
     >
-        <Icon size={18} className={clsx("transition-transform group-hover:scale-110", active && "text-blue-300")} />
+        <Icon size={18} className={clsx("transition-transform group-hover:scale-110", active && "text-blue-300", isSubItem && "opacity-80")} />
         {!collapsed && (
-            <span className="text-sm font-medium tracking-wide whitespace-nowrap overflow-hidden transition-all duration-300 opacity-100">
+            <span className={clsx("font-medium tracking-wide whitespace-nowrap overflow-hidden transition-all duration-300 opacity-100", isSubItem ? "text-xs" : "text-sm")}>
                 {label}
             </span>
         )}
@@ -36,7 +39,12 @@ const NavItem = ({
 
 export const Sidebar = () => {
     const [isCollapsed, setIsCollapsed] = useState(false);
-    const { activeView, setActiveView } = useStore();
+    const { activeView, setActiveView, setSelectedCosmos } = useStore();
+
+    const handleNav = (view: Parameters<typeof setActiveView>[0]) => {
+        setSelectedCosmos(null);
+        setActiveView(view);
+    };
 
     return (
         <aside
@@ -66,39 +74,58 @@ export const Sidebar = () => {
                     label="Dashboard"
                     active={activeView === 'DASHBOARD'}
                     collapsed={isCollapsed}
-                    onClick={() => setActiveView('DASHBOARD')}
+                    onClick={() => handleNav('DASHBOARD')}
                 />
+                <div>
+                    <NavItem
+                        icon={Orbit}
+                        label="Cosmos"
+                        active={activeView === 'COSMOS'}
+                        collapsed={isCollapsed}
+                        onClick={() => handleNav('COSMOS')}
+                    />
+                    {!isCollapsed && (
+                        <NavItem
+                            icon={Circle}
+                            label="Planets"
+                            active={activeView === 'WORLDS'}
+                            collapsed={false}
+                            onClick={() => handleNav('WORLDS')}
+                            isSubItem
+                        />
+                    )}
+                </div>
                 <NavItem
-                    icon={Layers}
-                    label="Cosmos"
-                    active={activeView === 'COSMOS'}
+                    icon={Dna}
+                    label="Species"
+                    active={activeView === 'SPECIES'}
                     collapsed={isCollapsed}
-                    onClick={() => setActiveView('COSMOS')}
-                />
-                <NavItem
-                    icon={Box}
-                    label="Worlds"
-                    active={activeView === 'WORLDS'}
-                    collapsed={isCollapsed}
-                    onClick={() => setActiveView('WORLDS')}
+                    onClick={() => handleNav('SPECIES')}
                 />
                 <NavItem
                     icon={BookOpen}
-                    label="Lore Wiki"
+                    label="Stories"
                     active={activeView === 'WIKI'}
                     collapsed={isCollapsed}
-                    onClick={() => setActiveView('WIKI')}
+                    onClick={() => handleNav('WIKI')}
                 />
             </div>
 
             <div className="space-y-2">
                 <div className="w-full h-px bg-white/10 my-4" />
                 <NavItem
+                    icon={Store}
+                    label="Marketplace"
+                    active={activeView === 'MARKETPLACE'}
+                    collapsed={isCollapsed}
+                    onClick={() => handleNav('MARKETPLACE')}
+                />
+                <NavItem
                     icon={Settings}
                     label="System Config"
                     active={activeView === 'SETTINGS'}
                     collapsed={isCollapsed}
-                    onClick={() => setActiveView('SETTINGS')}
+                    onClick={() => handleNav('SETTINGS')}
                 />
             </div>
         </aside>

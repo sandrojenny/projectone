@@ -1,4 +1,4 @@
-import type { WorldCell, ModifierDensity, ModifierType, HeightLevel } from './worldBrush';
+import type { WorldCell, ModifierDensity, ModifierType } from './worldBrush';
 import { computeHeightLevel } from './worldBrush';
 
 // ---------------------------------------------------------------------------
@@ -80,11 +80,12 @@ export function migrateLegacyCell(cell: LegacyWorldCell): WorldCell | null {
 
     const modType = TERRAIN_TO_V2_MODIFIER[cell.terrain];
     if (!modType) {
-        return { heightLevel: 1 };
+        return { terrain: 'land', heightLevel: 1 };
     }
 
     const density = heightToDensity(cell.height);
     return {
+        terrain: 'land',
         modifier: { type: modType, density },
         heightLevel: computeHeightLevel(modType, density),
     };
@@ -116,16 +117,17 @@ function isV1Cell(cell: unknown): cell is V1WorldCell {
  */
 export function migrateV1Cell(cell: V1WorldCell): WorldCell {
     if (!cell.modifier) {
-        return { heightLevel: 1 };
+        return { terrain: 'land', heightLevel: 1 };
     }
 
     const newType = V1_TO_V2_MODIFIER[cell.modifier.type];
     if (!newType) {
-        return { heightLevel: 1 };
+        return { terrain: 'land', heightLevel: 1 };
     }
 
     const density = cell.modifier.density;
     return {
+        terrain: 'land',
         modifier: { type: newType, density },
         heightLevel: computeHeightLevel(newType, density),
     };
@@ -163,10 +165,15 @@ export function migrateWorldsData(
             }
         }
 
+        const finalCells = needsMigration ? newCells : (world.cells as Record<string, WorldCell>);
+        const cellsWithTerrain: Record<string, WorldCell> = {};
+        for (const [k, c] of Object.entries(finalCells)) {
+            cellsWithTerrain[k] = 'terrain' in c && c.terrain ? c : { ...c, terrain: 'land' as const };
+        }
         result[planetId] = {
             planetId: world.planetId,
             gridSize: world.gridSize,
-            cells: needsMigration ? newCells : (world.cells as Record<string, WorldCell>),
+            cells: cellsWithTerrain,
         };
     }
 

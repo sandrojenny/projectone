@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@react-three/postprocessing": "^3.0.4",
+    "idb-keyval": "^6.2.2",
     "postprocessing": "^6.38.2",
     "react": "^19.2.0",
     "react-dom": "^19.2.0"

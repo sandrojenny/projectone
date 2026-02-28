@@ -1,19 +1,26 @@
 import React, { useEffect, useRef } from 'react';
 import { clsx } from 'clsx';
+import gsap from 'gsap';
 import Lenis from 'lenis';
 import { useStore } from '../../store/useStore';
 import { Sidebar } from './Sidebar';
 import { CosmosOverview } from '../features/CosmosOverview';
 import { CosmosCanvas } from '../features/CosmosCanvas';
 import { LoreWiki } from '../features/LoreWiki';
+import { SpeciesView } from '../features/SpeciesView';
 import { WorldsView } from '../features/WorldsView';
+import { MarketplaceHub } from '../features/MarketplaceHub';
+import { SettingsView } from '../features/SettingsView';
+import { useReducedMotion } from '../../hooks/useReducedMotion';
 import 'lenis/dist/lenis.css';
 
 export const ManifestLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
     const mode = useStore((state) => state.mode);
     const activeView = useStore((state) => state.activeView);
     const selectedCosmosId = useStore((state) => state.selectedCosmosId);
+    const prefersReducedMotion = useReducedMotion();
     const scrollContainerRef = useRef<HTMLDivElement>(null);
+    const contentRef = useRef<HTMLDivElement>(null);
 
     // Initialize Lenis for smooth scrolling
     useEffect(() => {
@@ -47,11 +54,17 @@ export const ManifestLayout: React.FC<{ children: React.ReactNode }> = ({ childr
         };
     }, [mode]);
 
+    // GSAP fade-in when entering MANIFEST mode (respects reduced motion)
+    useEffect(() => {
+        if (mode !== 'MANIFEST' || prefersReducedMotion || !contentRef.current) return;
+        gsap.fromTo(contentRef.current, { opacity: 0 }, { opacity: 1, duration: 0.6, ease: 'power2.out' });
+    }, [mode, prefersReducedMotion]);
+
     return (
         <div
             className={clsx(
                 "relative z-10 w-full h-screen transition-opacity duration-1000 flex overflow-hidden",
-                mode === 'COSMIC' ? 'opacity-0 pointer-events-none' : 'opacity-100'
+                mode === 'MANIFEST' ? 'opacity-100' : 'opacity-0 pointer-events-none'
             )}
         >
             {/* Fixed Sidebar */}
@@ -67,12 +80,15 @@ export const ManifestLayout: React.FC<{ children: React.ReactNode }> = ({ childr
                     <h1 className="text-xl font-bold tracking-widest pointer-events-auto">PROJECT ONE</h1>
                 </nav>
 
-                <div className={clsx(
-                    "relative",
-                    selectedCosmosId
-                        ? "w-full h-full flex flex-col"
-                        : "pt-32 px-4 md:px-12 max-w-5xl mx-auto min-h-[200vh] pb-32"
-                )}>
+                <div
+                    ref={contentRef}
+                    className={clsx(
+                        "relative",
+                        selectedCosmosId
+                            ? "w-full h-full flex flex-col"
+                            : "pt-32 px-4 md:px-12 max-w-5xl mx-auto min-h-[200vh] pb-32"
+                    )}
+                >
                     {!selectedCosmosId && (
                         <header className="mb-12">
                             <h1 className="text-4xl md:text-6xl font-light tracking-tight text-white mb-4">
@@ -90,10 +106,16 @@ export const ManifestLayout: React.FC<{ children: React.ReactNode }> = ({ childr
                         <CosmosCanvas />
                     ) : activeView === 'COSMOS' ? (
                         <CosmosOverview />
+                    ) : activeView === 'SPECIES' ? (
+                        <SpeciesView />
                     ) : activeView === 'WIKI' ? (
                         <LoreWiki />
                     ) : activeView === 'WORLDS' ? (
                         <WorldsView />
+                    ) : activeView === 'MARKETPLACE' ? (
+                        <MarketplaceHub />
+                    ) : activeView === 'SETTINGS' ? (
+                        <SettingsView />
                     ) : (
                         children
                     )}

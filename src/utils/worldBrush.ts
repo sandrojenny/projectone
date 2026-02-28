@@ -11,6 +11,7 @@ export interface WorldCellModifier {
 }
 
 export interface WorldCell {
+    terrain: 'land' | 'water';
     modifier?: WorldCellModifier;
     heightLevel: HeightLevel;
     textureId?: 'earth';
@@ -18,7 +19,8 @@ export interface WorldCell {
 
 /**
  * Derives the structural height level from a modifier.
- * Mountain density drives height; everything else stays at base level 1.
+ * Mountain density drives height (light→2, medium→2, dense→3); everything else stays at base level 1.
+ * Kept as computeHeightLevel for precision in the strategic API.
  */
 export function computeHeightLevel(
     modType?: ModifierType,
@@ -67,11 +69,12 @@ export function filterLandKeys(
 }
 
 /**
- * Build a batch of cell updates for a Landform Place stamp.
+ * Strategic API for Creators: Place land cells on the grid.
  * Creates plain land cells (heightLevel 1, no modifier) for every key.
  * Clears any existing modifiers on cells that are already land.
+ * Use with setWorldCells to apply the batch update.
  */
-export function buildLandformPlaceUpdate(
+export function placeLand(
     keys: string[],
     _existingCells: Record<string, WorldCell>,
     landformType: LandformType = 'plain',
@@ -79,24 +82,26 @@ export function buildLandformPlaceUpdate(
     const update: Record<string, WorldCell> = {};
     for (const key of keys) {
         update[key] = landformType === 'earth'
-            ? { heightLevel: 1, textureId: 'earth' }
-            : { heightLevel: 1 };
+            ? { terrain: 'land', heightLevel: 1, textureId: 'earth' }
+            : { terrain: 'land', heightLevel: 1 };
     }
     return update;
 }
 
 /**
- * Build a list of keys to delete for a Landform Erase stamp.
+ * Strategic API for Creators: Return keys to erase (remove) from the grid.
+ * Use with clearWorldCells to apply the batch deletion.
  */
-export function buildLandformEraseKeys(keys: string[]): string[] {
+export function eraseLand(keys: string[]): string[] {
     return keys;
 }
 
 /**
- * Build a batch of cell updates for a Modifier Apply stamp.
+ * Strategic API for Creators: Apply a modifier (forest, mountain, wetland, lake) to land cells.
  * Only touches cells that are already land; sets the modifier and recomputes heightLevel.
+ * Use with setWorldCells to apply the batch update.
  */
-export function buildModifierApplyUpdate(
+export function applyModifier(
     keys: string[],
     existingCells: Record<string, WorldCell>,
     modType: ModifierType,
@@ -106,6 +111,7 @@ export function buildModifierApplyUpdate(
     const update: Record<string, WorldCell> = {};
     for (const key of landKeys) {
         update[key] = {
+            terrain: 'land',
             modifier: { type: modType, density },
             heightLevel: computeHeightLevel(modType, density),
         };
@@ -114,17 +120,18 @@ export function buildModifierApplyUpdate(
 }
 
 /**
- * Build a batch of cell updates for a Modifier Erase stamp.
- * Removes modifiers from land cells but keeps the cell as land with heightLevel 1.
+ * Strategic API for Creators: Erase modifiers from land cells.
+ * Removes modifiers but keeps the cell as land with heightLevel 1.
+ * Use with setWorldCells to apply the batch update.
  */
-export function buildModifierEraseUpdate(
+export function eraseModifier(
     keys: string[],
     existingCells: Record<string, WorldCell>,
 ): Record<string, WorldCell> {
     const landKeys = filterLandKeys(keys, existingCells);
     const update: Record<string, WorldCell> = {};
     for (const key of landKeys) {
-        update[key] = { heightLevel: 1 };
+        update[key] = { terrain: 'land', heightLevel: 1 };
     }
     return update;
 }

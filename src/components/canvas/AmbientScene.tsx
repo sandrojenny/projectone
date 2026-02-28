@@ -5,6 +5,7 @@ import { WorldPlanet } from './WorldPlanet';
 import { CameraRig } from './CameraRig';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
 import { useStore } from '../../store/useStore';
+import { CanvasFallback } from './CanvasFallback';
 
 const SceneContent = () => {
     const mode = useStore((state) => state.mode);
@@ -33,8 +34,16 @@ const SceneContent = () => {
 
 export const AmbientScene = () => {
     const reduceMotion = useReducedMotion();
+    const activeView = useStore((state) => state.activeView);
 
-    // Simple check for WebGL support could go here, but R3F normally handles it.
+    // On Planets view: use static fallback to free WebGL context for planet previews
+    if (activeView === 'WORLDS') {
+        return (
+            <div className="fixed inset-0 z-0 bg-cosmic-dark pointer-events-none">
+                <CanvasFallback />
+            </div>
+        );
+    }
 
     return (
         <div className="fixed inset-0 z-0 bg-cosmic-dark pointer-events-none">
@@ -47,8 +56,13 @@ export const AmbientScene = () => {
                 <CameraRig />
                 <SceneContent />
                 <EffectComposer>
-                    <Bloom luminanceThreshold={0.5} luminanceSmoothing={0.9} height={300} intensity={1.5} />
-                    <Noise opacity={0.05} />
+                    <Bloom
+                        luminanceThreshold={0.4}
+                        luminanceSmoothing={0.9}
+                        intensity={1.8}
+                        mipmapBlur
+                    />
+                    <Noise opacity={0.06} />
                 </EffectComposer>
             </Canvas>
         </div>

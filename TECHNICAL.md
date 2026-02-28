@@ -122,7 +122,7 @@ Project_One/
     │   ├── mountainRidge.ts            # Distanzfeld & Grat-Pfade
     │   ├── atlasAssets.ts              # Atlas-Asset-Laden & Caching
     │   ├── isometricCoords.ts          # Isometrische Koordinaten-Mathematik
-    │   └── __tests__/                  # Unit-Tests
+    │   └── __tests__/                  # Unit-Tests (Colocation-Prinzip: Tests neben Modulen)
     │       ├── worldBrush.test.ts
     │       ├── worldRegions.test.ts
     │       ├── worldMigration.test.ts
@@ -462,11 +462,11 @@ Der Hook `useWorldTextures` generiert `THREE.CanvasTexture`-Objekte:
 ## 9. Utility-Module
 
 ### 9.1 worldBrush.ts
-Brush-Kern-Logik für den Welten-Editor:
-- **Stamp-Keys:** Berechnet betroffene Zellen für quadratische Brushes (1/3/5/7), Grid-Clipping
-- **Landform-Operationen:** Place (erstellt Land-Zellen), Erase (entfernt Zellen)
-- **Modifier-Operationen:** Apply (setzt Modifier auf bestehende Land-Zellen), Erase (entfernt Modifier)
-- **Height-Level:** Automatische Berechnung basierend auf Modifier-Typ und Dichte
+Brush-Kern-Logik für den Welten-Editor (Strategic API for Creators):
+- **Stamp-Keys:** `getStampKeys()` – betroffene Zellen für Brushes (1/3/5/7), Grid-Clipping
+- **Landform-Operationen:** `placeLand()` (erstellt Land-Zellen), `eraseLand()` (entfernt Zellen)
+- **Modifier-Operationen:** `applyModifier()` (setzt Modifier auf Land), `eraseModifier()` (entfernt Modifier)
+- **Height-Level:** `computeHeightLevel()` – automatisch basierend auf Modifier-Typ und Dichte
 
 ### 9.2 worldTheme.ts
 Farbsystem für neun Oberflächentypen mit:
@@ -482,9 +482,10 @@ Region-Erkennung mittels 4-connected **Breadth-First Search**:
 - Extrahiert Boundary-Polygone (Outlines) im Uhrzeigersinn für Küstenlinien
 
 ### 9.4 regionEngine.ts
-`RegionEngine`-Klasse mit Caching:
-- Stabilisiert Region-IDs über Recalculations hinweg (>50% Tile-Overlap-Matching)
-- Dirty-Flag für inkrementelle Updates
+`RegionEngine`-Klasse – **Kritischer Performance-Layer**:
+- Caching: Vermeidet redundante BFS-Berechnungen
+- **ID-Stabilisierung:** >50% Tile-Overlap-Matching hält Region-IDs über Recalculations hinweg stabil
+- Dirty-Flag: Inkrementelle Updates bei Zelländerungen
 - Separater Zugriff auf Land- und Modifier-Regionen
 
 ### 9.5 mountainRidge.ts
@@ -548,13 +549,14 @@ Render-Pipeline-Instanz mit Batching (aus `worldRenderPipeline.ts`).
 
 - **Runner:** Vitest ^4.0.18
 - **Pattern:** `src/**/__tests__/**/*.test.ts`
+- **Colocation:** Tests liegen neben den Modulen (`src/utils/__tests__/`) – kein separates `src/tests/`
 - **Stil:** Unit-Tests mit `describe` / `it` / `expect`
 
 ### Testabdeckung
 
 | Modul | Getestete Bereiche |
 |---|---|
-| **worldBrush** | Stamp-Keys, Grid-Clipping, filterLandKeys, Landform Place/Erase, Modifier Apply/Erase, Height-Level, Phasen-Szenarien (Lifecycle) |
+| **worldBrush** | Stamp-Keys, Grid-Clipping, filterLandKeys, placeLand/eraseLand, applyModifier/eraseModifier, Height-Level, Phasen-Szenarien (Lifecycle) |
 | **worldRegions** | Land-/Modifier-Erkennung, Bounding-Box, findAffectedRegions, extractRegionOutlines (einzeln, Linien, L-Form, 2×2, disjunkt) |
 | **worldMigration** | Legacy- und v1-Zellmigration, vollständige `migrateWorldsData`, v2-Passthrough, gridSize/planetId-Erhaltung |
 | **regionEngine** | Recalculate, Cache, Dirty-Flag, getAffectedRegions, Land-/Modifier-Regionen, ID-Stabilität |

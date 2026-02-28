@@ -2,10 +2,10 @@ import { describe, it, expect } from 'vitest';
 import {
     getStampKeys,
     filterLandKeys,
-    buildLandformPlaceUpdate,
-    buildLandformEraseKeys,
-    buildModifierApplyUpdate,
-    buildModifierEraseUpdate,
+    placeLand,
+    eraseLand,
+    applyModifier,
+    eraseModifier,
     computeHeightLevel,
 } from '../worldBrush';
 import type { WorldCell } from '../worldBrush';
@@ -59,37 +59,37 @@ describe('getStampKeys', () => {
 describe('filterLandKeys', () => {
     it('keeps only keys that exist in the cells record', () => {
         const cells: Record<string, WorldCell> = {
-            '5,5': { heightLevel: 1 },
-            '6,6': { modifier: { type: 'forest', density: 'medium' }, heightLevel: 1 },
+            '5,5': { terrain: 'land', heightLevel: 1 },
+            '6,6': { terrain: 'land', modifier: { type: 'forest', density: 'medium' }, heightLevel: 1 },
         };
         const result = filterLandKeys(['5,5', '6,6', '7,7'], cells);
         expect(result).toEqual(['5,5', '6,6']);
     });
 });
 
-describe('buildLandformPlaceUpdate', () => {
+describe('placeLand', () => {
     it('creates land cells with heightLevel 1 for new keys', () => {
-        const update = buildLandformPlaceUpdate(['3,3', '4,4'], {});
-        expect(update['3,3']).toEqual({ heightLevel: 1 });
-        expect(update['4,4']).toEqual({ heightLevel: 1 });
+        const update = placeLand(['3,3', '4,4'], {});
+        expect(update['3,3']).toEqual({ terrain: 'land', heightLevel: 1 });
+        expect(update['4,4']).toEqual({ terrain: 'land', heightLevel: 1 });
     });
 
     it('clears modifiers on existing land cells', () => {
         const existing: Record<string, WorldCell> = {
-            '3,3': { modifier: { type: 'mountain', density: 'dense' }, heightLevel: 3 },
+            '3,3': { terrain: 'land', modifier: { type: 'mountain', density: 'dense' }, heightLevel: 3 },
         };
-        const update = buildLandformPlaceUpdate(['3,3', '4,4'], existing);
-        expect(update['3,3']).toEqual({ heightLevel: 1 });
+        const update = placeLand(['3,3', '4,4'], existing);
+        expect(update['3,3']).toEqual({ terrain: 'land', heightLevel: 1 });
         expect(update['3,3'].modifier).toBeUndefined();
-        expect(update['4,4']).toEqual({ heightLevel: 1 });
+        expect(update['4,4']).toEqual({ terrain: 'land', heightLevel: 1 });
     });
 
     it('resets heightLevel on mountain cells back to 1', () => {
         const existing: Record<string, WorldCell> = {
-            '5,5': { modifier: { type: 'mountain', density: 'dense' }, heightLevel: 3 },
-            '6,6': { modifier: { type: 'forest', density: 'medium' }, heightLevel: 1 },
+            '5,5': { terrain: 'land', modifier: { type: 'mountain', density: 'dense' }, heightLevel: 3 },
+            '6,6': { terrain: 'land', modifier: { type: 'forest', density: 'medium' }, heightLevel: 1 },
         };
-        const update = buildLandformPlaceUpdate(['5,5', '6,6'], existing);
+        const update = placeLand(['5,5', '6,6'], existing);
         expect(update['5,5'].heightLevel).toBe(1);
         expect(update['5,5'].modifier).toBeUndefined();
         expect(update['6,6'].heightLevel).toBe(1);
@@ -97,19 +97,19 @@ describe('buildLandformPlaceUpdate', () => {
     });
 });
 
-describe('buildLandformEraseKeys', () => {
+describe('eraseLand', () => {
     it('returns all keys as-is', () => {
-        expect(buildLandformEraseKeys(['1,1', '2,2'])).toEqual(['1,1', '2,2']);
+        expect(eraseLand(['1,1', '2,2'])).toEqual(['1,1', '2,2']);
     });
 });
 
-describe('buildModifierApplyUpdate', () => {
+describe('applyModifier', () => {
     it('only applies to existing land cells', () => {
         const cells: Record<string, WorldCell> = {
-            '5,5': { heightLevel: 1 },
-            '6,6': { heightLevel: 1 },
+            '5,5': { terrain: 'land', heightLevel: 1 },
+            '6,6': { terrain: 'land', heightLevel: 1 },
         };
-        const update = buildModifierApplyUpdate(['5,5', '6,6', '7,7'], cells, 'wetland', 'light');
+        const update = applyModifier(['5,5', '6,6', '7,7'], cells, 'wetland', 'light');
         expect(Object.keys(update)).toHaveLength(2);
         expect(update['5,5'].modifier).toEqual({ type: 'wetland', density: 'light' });
         expect(update['5,5'].heightLevel).toBe(1);
@@ -117,45 +117,45 @@ describe('buildModifierApplyUpdate', () => {
     });
 
     it('sets heightLevel 2 for mountain light', () => {
-        const cells: Record<string, WorldCell> = { '5,5': { heightLevel: 1 } };
-        const update = buildModifierApplyUpdate(['5,5'], cells, 'mountain', 'light');
+        const cells: Record<string, WorldCell> = { '5,5': { terrain: 'land', heightLevel: 1 } };
+        const update = applyModifier(['5,5'], cells, 'mountain', 'light');
         expect(update['5,5'].heightLevel).toBe(2);
     });
 
     it('sets heightLevel 2 for mountain medium', () => {
-        const cells: Record<string, WorldCell> = { '5,5': { heightLevel: 1 } };
-        const update = buildModifierApplyUpdate(['5,5'], cells, 'mountain', 'medium');
+        const cells: Record<string, WorldCell> = { '5,5': { terrain: 'land', heightLevel: 1 } };
+        const update = applyModifier(['5,5'], cells, 'mountain', 'medium');
         expect(update['5,5'].heightLevel).toBe(2);
     });
 
     it('sets heightLevel 3 for mountain dense', () => {
-        const cells: Record<string, WorldCell> = { '5,5': { heightLevel: 1 } };
-        const update = buildModifierApplyUpdate(['5,5'], cells, 'mountain', 'dense');
+        const cells: Record<string, WorldCell> = { '5,5': { terrain: 'land', heightLevel: 1 } };
+        const update = applyModifier(['5,5'], cells, 'mountain', 'dense');
         expect(update['5,5'].heightLevel).toBe(3);
     });
 
     it('sets heightLevel 1 for non-mountain modifiers', () => {
-        const cells: Record<string, WorldCell> = { '5,5': { heightLevel: 1 } };
+        const cells: Record<string, WorldCell> = { '5,5': { terrain: 'land', heightLevel: 1 } };
         for (const mod of ['forest', 'wetland', 'lake'] as const) {
-            const update = buildModifierApplyUpdate(['5,5'], cells, mod, 'dense');
+            const update = applyModifier(['5,5'], cells, mod, 'dense');
             expect(update['5,5'].heightLevel).toBe(1);
         }
     });
 });
 
-describe('buildModifierEraseUpdate', () => {
+describe('eraseModifier', () => {
     it('removes modifier and resets heightLevel to 1', () => {
         const cells: Record<string, WorldCell> = {
-            '5,5': { modifier: { type: 'mountain', density: 'dense' }, heightLevel: 3 },
+            '5,5': { terrain: 'land', modifier: { type: 'mountain', density: 'dense' }, heightLevel: 3 },
         };
-        const update = buildModifierEraseUpdate(['5,5'], cells);
+        const update = eraseModifier(['5,5'], cells);
         expect(update['5,5']).toBeDefined();
         expect(update['5,5'].modifier).toBeUndefined();
         expect(update['5,5'].heightLevel).toBe(1);
     });
 
     it('skips non-land cells', () => {
-        const update = buildModifierEraseUpdate(['5,5'], {});
+        const update = eraseModifier(['5,5'], {});
         expect(Object.keys(update)).toHaveLength(0);
     });
 });
@@ -203,7 +203,7 @@ describe('computeHeightLevel', () => {
 
 describe('V1: modifier on ocean/void must not change state', () => {
     it('returns empty update when all keys are void (not in cells)', () => {
-        const update = buildModifierApplyUpdate(
+        const update = applyModifier(
             ['0,0', '1,1', '2,2'],
             {},
             'forest',
@@ -214,9 +214,9 @@ describe('V1: modifier on ocean/void must not change state', () => {
 
     it('only modifies land tiles in a mixed land/void stamp', () => {
         const cells: Record<string, WorldCell> = {
-            '1,1': { heightLevel: 1 },
+            '1,1': { terrain: 'land', heightLevel: 1 },
         };
-        const update = buildModifierApplyUpdate(
+        const update = applyModifier(
             ['0,0', '1,1', '2,2'],
             cells,
             'lake',
@@ -229,7 +229,7 @@ describe('V1: modifier on ocean/void must not change state', () => {
     });
 
     it('modifier erase also skips void tiles', () => {
-        const update = buildModifierEraseUpdate(['0,0', '1,1'], {});
+        const update = eraseModifier(['0,0', '1,1'], {});
         expect(Object.keys(update)).toHaveLength(0);
     });
 });
@@ -237,31 +237,31 @@ describe('V1: modifier on ocean/void must not change state', () => {
 describe('V2: landform place clears modifiers on affected tiles', () => {
     it('clears forest modifier', () => {
         const cells: Record<string, WorldCell> = {
-            '5,5': { modifier: { type: 'forest', density: 'dense' }, heightLevel: 1 },
+            '5,5': { terrain: 'land', modifier: { type: 'forest', density: 'dense' }, heightLevel: 1 },
         };
-        const update = buildLandformPlaceUpdate(['5,5'], cells);
-        expect(update['5,5']).toEqual({ heightLevel: 1 });
+        const update = placeLand(['5,5'], cells);
+        expect(update['5,5']).toEqual({ terrain: 'land', heightLevel: 1 });
         expect(update['5,5'].modifier).toBeUndefined();
     });
 
     it('clears mountain modifier and resets heightLevel', () => {
         const cells: Record<string, WorldCell> = {
-            '5,5': { modifier: { type: 'mountain', density: 'dense' }, heightLevel: 3 },
+            '5,5': { terrain: 'land', modifier: { type: 'mountain', density: 'dense' }, heightLevel: 3 },
         };
-        const update = buildLandformPlaceUpdate(['5,5'], cells);
-        expect(update['5,5']).toEqual({ heightLevel: 1 });
+        const update = placeLand(['5,5'], cells);
+        expect(update['5,5']).toEqual({ terrain: 'land', heightLevel: 1 });
     });
 
     it('clears all modifiers in a multi-tile stamp', () => {
         const cells: Record<string, WorldCell> = {
-            '4,4': { modifier: { type: 'forest', density: 'light' }, heightLevel: 1 },
-            '5,5': { modifier: { type: 'mountain', density: 'dense' }, heightLevel: 3 },
-            '6,6': { modifier: { type: 'wetland', density: 'medium' }, heightLevel: 1 },
+            '4,4': { terrain: 'land', modifier: { type: 'forest', density: 'light' }, heightLevel: 1 },
+            '5,5': { terrain: 'land', modifier: { type: 'mountain', density: 'dense' }, heightLevel: 3 },
+            '6,6': { terrain: 'land', modifier: { type: 'wetland', density: 'medium' }, heightLevel: 1 },
         };
         const keys = ['4,4', '5,5', '6,6', '7,7'];
-        const update = buildLandformPlaceUpdate(keys, cells);
+        const update = placeLand(keys, cells);
         for (const k of keys) {
-            expect(update[k]).toEqual({ heightLevel: 1 });
+            expect(update[k]).toEqual({ terrain: 'land', heightLevel: 1 });
             expect(update[k].modifier).toBeUndefined();
         }
     });
@@ -270,14 +270,14 @@ describe('V2: landform place clears modifiers on affected tiles', () => {
 describe('V3: modifier overwrite (forest then mountain)', () => {
     it('second modifier completely replaces the first', () => {
         const cells: Record<string, WorldCell> = {
-            '5,5': { heightLevel: 1 },
+            '5,5': { terrain: 'land', heightLevel: 1 },
         };
 
-        const afterForest = buildModifierApplyUpdate(['5,5'], cells, 'forest', 'medium');
+        const afterForest = applyModifier(['5,5'], cells, 'forest', 'medium');
         expect(afterForest['5,5'].modifier).toEqual({ type: 'forest', density: 'medium' });
         expect(afterForest['5,5'].heightLevel).toBe(1);
 
-        const afterMountain = buildModifierApplyUpdate(['5,5'], afterForest, 'mountain', 'dense');
+        const afterMountain = applyModifier(['5,5'], afterForest, 'mountain', 'dense');
         expect(afterMountain['5,5'].modifier).toEqual({ type: 'mountain', density: 'dense' });
         expect(afterMountain['5,5'].heightLevel).toBe(3);
         expect(afterMountain['5,5'].modifier?.type).not.toBe('forest');
@@ -285,9 +285,9 @@ describe('V3: modifier overwrite (forest then mountain)', () => {
 
     it('overwriting mountain with lake resets heightLevel', () => {
         const cells: Record<string, WorldCell> = {
-            '5,5': { modifier: { type: 'mountain', density: 'dense' }, heightLevel: 3 },
+            '5,5': { terrain: 'land', modifier: { type: 'mountain', density: 'dense' }, heightLevel: 3 },
         };
-        const update = buildModifierApplyUpdate(['5,5'], cells, 'lake', 'light');
+        const update = applyModifier(['5,5'], cells, 'lake', 'light');
         expect(update['5,5'].modifier).toEqual({ type: 'lake', density: 'light' });
         expect(update['5,5'].heightLevel).toBe(1);
     });
@@ -353,45 +353,45 @@ describe('V5: heightLevel consistency after combined operations', () => {
         const gridSize = 20;
         const key = '5,5';
 
-        const step1 = buildLandformPlaceUpdate([key], {});
+        const step1 = placeLand([key], {});
         expect(step1[key].heightLevel).toBe(1);
         expect(step1[key].modifier).toBeUndefined();
 
-        const step2 = buildModifierApplyUpdate([key], step1, 'mountain', 'dense');
+        const step2 = applyModifier([key], step1, 'mountain', 'dense');
         expect(step2[key].heightLevel).toBe(3);
         expect(step2[key].modifier?.type).toBe('mountain');
 
-        const step3 = buildModifierEraseUpdate([key], step2);
+        const step3 = eraseModifier([key], step2);
         expect(step3[key].heightLevel).toBe(1);
         expect(step3[key].modifier).toBeUndefined();
 
-        const step4 = buildModifierApplyUpdate([key], step3, 'forest', 'medium');
+        const step4 = applyModifier([key], step3, 'forest', 'medium');
         expect(step4[key].heightLevel).toBe(1);
         expect(step4[key].modifier?.type).toBe('forest');
 
-        const eraseKeys = buildLandformEraseKeys([key]);
+        const eraseKeys = eraseLand([key]);
         expect(eraseKeys).toEqual([key]);
         const afterErase: Record<string, WorldCell> = {};
 
-        const step6 = buildLandformPlaceUpdate([key], afterErase);
+        const step6 = placeLand([key], afterErase);
         expect(step6[key].heightLevel).toBe(1);
         expect(step6[key].modifier).toBeUndefined();
     });
 
     it('mountain density changes update heightLevel correctly', () => {
         const key = '5,5';
-        const base: Record<string, WorldCell> = { [key]: { heightLevel: 1 } };
+        const base: Record<string, WorldCell> = { [key]: { terrain: 'land', heightLevel: 1 } };
 
-        const light = buildModifierApplyUpdate([key], base, 'mountain', 'light');
+        const light = applyModifier([key], base, 'mountain', 'light');
         expect(light[key].heightLevel).toBe(2);
 
-        const medium = buildModifierApplyUpdate([key], light, 'mountain', 'medium');
+        const medium = applyModifier([key], light, 'mountain', 'medium');
         expect(medium[key].heightLevel).toBe(2);
 
-        const dense = buildModifierApplyUpdate([key], medium, 'mountain', 'dense');
+        const dense = applyModifier([key], medium, 'mountain', 'dense');
         expect(dense[key].heightLevel).toBe(3);
 
-        const backToLight = buildModifierApplyUpdate([key], dense, 'mountain', 'light');
+        const backToLight = applyModifier([key], dense, 'mountain', 'light');
         expect(backToLight[key].heightLevel).toBe(2);
     });
 });

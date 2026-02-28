@@ -9,7 +9,7 @@ import {
 } from '../worldRegions';
 
 function land(mod?: WorldCell['modifier']): WorldCell {
-    return { heightLevel: mod?.type === 'mountain' ? 2 : 1, modifier: mod };
+    return { terrain: 'land', heightLevel: mod?.type === 'mountain' ? 2 : 1, modifier: mod };
 }
 
 // ---------------------------------------------------------------------------

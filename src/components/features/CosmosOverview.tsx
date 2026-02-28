@@ -1,13 +1,15 @@
 import React, { useState } from 'react';
-import { Plus, Trash2, ArrowRight, Orbit } from 'lucide-react';
+import { Plus, Trash2, ArrowRight, Orbit, Pencil } from 'lucide-react';
 import { useStore, type CosmosProject } from '../../store/useStore';
 import { GlassPanel } from '../ui/GlassPanel';
 
 export const CosmosOverview = () => {
-    const { cosmosList, addCosmos, deleteCosmos, setSelectedCosmos } = useStore();
+    const { cosmosList, addCosmos, updateCosmos, deleteCosmos, setSelectedCosmos } = useStore();
     const [isCreating, setIsCreating] = useState(false);
     const [newCosmosName, setNewCosmosName] = useState('');
     const [newCosmosDesc, setNewCosmosDesc] = useState('');
+    const [editingCosmosId, setEditingCosmosId] = useState<string | null>(null);
+    const [editingName, setEditingName] = useState('');
 
     const handleCreate = (e: React.FormEvent) => {
         e.preventDefault();
@@ -19,7 +21,7 @@ export const CosmosOverview = () => {
             description: newCosmosDesc,
             createdAt: Date.now(),
             lastModified: Date.now(),
-            celestialBodies: [], // Initialize with empty array
+            bodies: [], // Initialize with empty array
         };
 
         addCosmos(newCosmos);
@@ -53,21 +55,67 @@ export const CosmosOverview = () => {
                                 <div className="p-2 rounded-lg bg-blue-500/10 text-blue-300">
                                     <Orbit size={20} />
                                 </div>
-                                <button
-                                    onClick={() => deleteCosmos(cosmos.id)}
-                                    className="text-white/20 hover:text-red-400 transition-colors p-1"
-                                    title="Delete Cosmos"
-                                >
-                                    <Trash2 size={14} />
-                                </button>
+                                <div className="flex items-center gap-1">
+                                    <button
+                                        onClick={() => {
+                                            setEditingCosmosId(cosmos.id);
+                                            setEditingName(cosmos.name);
+                                        }}
+                                        className="text-white/20 hover:text-blue-400 transition-colors p-1"
+                                        title="Name bearbeiten"
+                                    >
+                                        <Pencil size={14} />
+                                    </button>
+                                    <button
+                                        onClick={() => deleteCosmos(cosmos.id)}
+                                        className="text-white/20 hover:text-red-400 transition-colors p-1"
+                                        title="Delete Cosmos"
+                                    >
+                                        <Trash2 size={14} />
+                                    </button>
+                                </div>
                             </div>
-                            <h3 className="text-lg font-medium text-white mb-2 group-hover:text-blue-200 transition-colors">{cosmos.name}</h3>
+                            {editingCosmosId === cosmos.id ? (
+                                <input
+                                    type="text"
+                                    value={editingName}
+                                    onChange={(e) => setEditingName(e.target.value)}
+                                    onBlur={() => {
+                                        if (editingName.trim()) {
+                                            updateCosmos(cosmos.id, { name: editingName.trim() });
+                                        }
+                                        setEditingCosmosId(null);
+                                    }}
+                                    onKeyDown={(e) => {
+                                        if (e.key === 'Enter') {
+                                            if (editingName.trim()) {
+                                                updateCosmos(cosmos.id, { name: editingName.trim() });
+                                            }
+                                            setEditingCosmosId(null);
+                                        }
+                                        if (e.key === 'Escape') setEditingCosmosId(null);
+                                    }}
+                                    autoFocus
+                                    className="w-full text-lg font-medium text-white mb-2 bg-white/10 border border-white/20 rounded-lg px-3 py-1.5 focus:outline-none focus:ring-1 focus:ring-blue-400/50"
+                                />
+                            ) : (
+                                <h3
+                                    onClick={() => {
+                                        setEditingCosmosId(cosmos.id);
+                                        setEditingName(cosmos.name);
+                                    }}
+                                    className="text-lg font-medium text-white mb-2 group-hover:text-blue-200 transition-colors cursor-pointer hover:underline underline-offset-2"
+                                    title="Klicken zum Bearbeiten"
+                                >
+                                    {cosmos.name}
+                                </h3>
+                            )}
                             <p className="text-sm text-white/50 line-clamp-2">{cosmos.description || "No description provided."}</p>
                         </div>
 
                         <div className="pt-6 flex justify-between items-center border-t border-white/5 mt-4">
                             <span className="text-[10px] uppercase tracking-widest text-white/30">
-                                {new Date(cosmos.createdAt).toLocaleDateString()}
+                                {new Date(cosmos.createdAt ?? cosmos.lastModified ?? 0).toLocaleDateString()}
                             </span>
                             <button
                                 onClick={() => setSelectedCosmos(cosmos.id)}

@@ -4,8 +4,16 @@ import type { Region } from './worldRegions';
 import { detectAllRegions, findAffectedRegions } from './worldRegions';
 
 /**
- * Stateful engine that caches region detection results.
- * Designed to be instantiated once and reused across recalculations.
+ * RegionEngine – Critical Performance Layer for World Rendering
+ *
+ * Stateful engine that caches region detection results. Designed to be instantiated
+ * once and reused across recalculations. This layer is critical for avoiding
+ * redundant BFS traversals when the world grid changes incrementally.
+ *
+ * Key responsibilities:
+ * - Caching: Stores land and modifier regions to avoid recomputation
+ * - ID Stabilization: Keeps region IDs stable across recalculations (see stabilizeIds)
+ * - Dirty-Flag System: Enables incremental updates; call markDirty() when cells change
  */
 export class RegionEngine {
     private cachedRegions: Region[] = [];
@@ -44,9 +52,21 @@ export class RegionEngine {
     }
 
     /**
-     * Attempts to carry over IDs from the previous cache when a region's
-     * tile set overlaps >50% with a previously known region of the same type.
-     * New regions that don't match get a fresh incremental ID.
+     * ID Stabilization – Critical for Render Pipeline Consistency
+     *
+     * When cells change (brush strokes, erasures), regions are recomputed via BFS.
+     * Without stabilization, region IDs would change on every recalc, causing:
+     * - Unnecessary re-renders in components that key by region.id
+     * - Flickering in the canvas when the same logical region gets a new ID
+     *
+     * Algorithm: Overlap-Matching > 50%
+     * - For each fresh region, find the previous region of the same type (land/modifier)
+     *   whose tile set overlaps most with the fresh region
+     * - If overlap ratio > 50% (of max size), reuse the previous region's ID
+     * - Otherwise assign a new incremental ID (land_N, mod_N)
+     *
+     * This ensures that small edits (adding/removing a few tiles) preserve IDs for
+     * the majority of unchanged regions, while new regions get fresh IDs.
      */
     private stabilizeIds(freshRegions: Region[]): void {
         const previousByType = new Map<string, Region[]>();

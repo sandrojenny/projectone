@@ -151,16 +151,16 @@ export const PlanetViewCanvas: React.FC = () => {
     const planet = useMemo(() => {
         if (!activeWorldPlanetId) return null;
         for (const cosmos of cosmosList) {
-            const body = cosmos.celestialBodies?.find(b => b.id === activeWorldPlanetId);
+            const body = cosmos.bodies?.find(b => b.id === activeWorldPlanetId);
             if (body) return body;
         }
         return null;
     }, [activeWorldPlanetId, cosmosList]);
 
-    const surfaceType: SurfaceType = planet?.visualSettings?.surface?.type ?? 'rocky';
+    const surfaceType: SurfaceType = planet?.visual?.surface?.type ?? 'rocky';
     const theme = SURFACE_THEMES[surfaceType];
-    const atmosphereColor = planet?.visualSettings?.atmosphere?.color ?? '#ffffff';
-    const atmospherePresence = planet?.visualSettings?.atmosphere?.presence ?? 'none';
+    const atmosphereColor = planet?.visual?.atmosphere?.color ?? '#ffffff';
+    const atmospherePresence = planet?.visual?.atmosphere?.presence ?? 'none';
 
     const engine = useRegionEngine();
     const [assetsLoaded, setAssetsLoaded] = useState(false);

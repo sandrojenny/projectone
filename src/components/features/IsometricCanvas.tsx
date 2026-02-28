@@ -1,19 +1,20 @@
 import React, { useRef, useState, useMemo } from 'react';
 import { useStore } from '../../store/useStore';
 import type { SurfaceType, ModifierType, ModifierDensity } from '../../store/useStore';
-import type { BrushSize, LandformType, WorldCell } from '../../utils/worldBrush';
+import type { BrushSize, LandformType } from '../../utils/worldBrush';
 import {
     getStampKeys,
-    buildLandformPlaceUpdate,
-    buildLandformEraseKeys,
-    buildModifierApplyUpdate,
-    buildModifierEraseUpdate,
+    placeLand,
+    eraseLand,
+    applyModifier,
+    eraseModifier,
 } from '../../utils/worldBrush';
 import { useRegionEngine } from '../../utils/regionEngine';
 import { useRenderPipeline } from '../../utils/worldRenderPipeline';
 import { SURFACE_THEMES } from '../../utils/worldTheme';
 import { isoToGrid, getIsoDiamondPath } from '../../utils/isometricCoords';
 import { IsometricCanvasRenderer } from './IsometricCanvasRenderer';
+import { CharacterController } from './CharacterController';
 
 export type EditorTool = 'landform' | 'modifier';
 export type BrushMode = 'place' | 'erase';
@@ -25,6 +26,7 @@ export interface IsometricCanvasProps {
     modifierType: ModifierType;
     modifierDensity: ModifierDensity;
     landformType: LandformType;
+    isPlayMode?: boolean;
 }
 
 export const IsometricCanvas: React.FC<IsometricCanvasProps> = ({
@@ -34,6 +36,7 @@ export const IsometricCanvas: React.FC<IsometricCanvasProps> = ({
     modifierType,
     modifierDensity,
     landformType,
+    isPlayMode = false,
 }) => {
     const {
         activeWorldPlanetId,
@@ -59,8 +62,8 @@ export const IsometricCanvas: React.FC<IsometricCanvasProps> = ({
     const surfaceType: SurfaceType = useMemo(() => {
         if (!activeWorldPlanetId) return 'rocky';
         for (const cosmos of cosmosList) {
-            const body = cosmos.celestialBodies?.find(b => b.id === activeWorldPlanetId);
-            if (body) return body.visualSettings?.surface?.type ?? 'rocky';
+            const body = cosmos.bodies?.find(b => b.id === activeWorldPlanetId);
+            if (body) return body.visual?.surface?.type ?? 'rocky';
         }
         return 'rocky';
     }, [activeWorldPlanetId, cosmosList]);
@@ -126,16 +129,16 @@ export const IsometricCanvas: React.FC<IsometricCanvasProps> = ({
 
         if (activeTool === 'landform') {
             if (brushMode === 'place') {
-                setWorldCells(activeWorldPlanetId, buildLandformPlaceUpdate(keys, current, landformType));
+                setWorldCells(activeWorldPlanetId, placeLand(keys, current, landformType));
             } else {
-                clearWorldCells(activeWorldPlanetId, buildLandformEraseKeys(keys));
+                clearWorldCells(activeWorldPlanetId, eraseLand(keys));
             }
         } else {
             if (brushMode === 'place') {
-                const update = buildModifierApplyUpdate(keys, current, modifierType, modifierDensity);
+                const update = applyModifier(keys, current, modifierType, modifierDensity);
                 if (Object.keys(update).length > 0) setWorldCells(activeWorldPlanetId, update);
             } else {
-                const update = buildModifierEraseUpdate(keys, current);
+                const update = eraseModifier(keys, current);
                 if (Object.keys(update).length > 0) setWorldCells(activeWorldPlanetId, update);
             }
         }
@@ -144,6 +147,7 @@ export const IsometricCanvas: React.FC<IsometricCanvasProps> = ({
     }, [activeWorldPlanetId, activeTool, brushSize, brushMode, modifierType, modifierDensity, landformType, gridCols, gridRows, setWorldCells, clearWorldCells]);
 
     const handleMouseDown = (e: React.MouseEvent) => {
+        if (isPlayMode) return;
         if (e.button === 1 || (e.button === 0 && e.altKey)) {
             setIsDragging(true);
         } else if (e.button === 0) {
@@ -166,6 +170,10 @@ export const IsometricCanvas: React.FC<IsometricCanvasProps> = ({
             setHoverGrid(null);
         }
 
+        if (isPlayMode) {
+            lastMousePos.current = { x: e.clientX, y: e.clientY };
+            return;
+        }
         if (isDragging) {
             const dx = e.clientX - lastMousePos.current.x;
             const dy = e.clientY - lastMousePos.current.y;
@@ -253,7 +261,20 @@ export const IsometricCanvas: React.FC<IsometricCanvasProps> = ({
                 />
             </div>
 
-            {previewElements}
+            {!isPlayMode && previewElements}
+
+            {isPlayMode && (
+                <CharacterController
+                    activeWorldPlanetId={activeWorldPlanetId}
+                    cells={cells}
+                    gridCols={gridCols}
+                    gridRows={gridRows}
+                    tileWidth={tileWidth}
+                    tileHeight={tileHeight}
+                    worldPan={worldPan}
+                    screenToGrid={screenToGrid}
+                />
+            )}
 
             <div className="absolute bottom-10 left-10 flex flex-col gap-2">
                 <div className="flex items-center gap-px">
@@ -267,9 +288,19 @@ export const IsometricCanvas: React.FC<IsometricCanvasProps> = ({
             </div>
 
             <div className="absolute bottom-10 right-10 flex gap-8 carto-label text-[8px] font-bold uppercase tracking-widest" style={{ color: `${theme.stroke}66` }}>
-                <span>[Left Click] Stamp</span>
-                <span>[Alt/Mid Click] Pan</span>
-                <span>[Scroll] Zoom</span>
+                {isPlayMode ? (
+                    <>
+                        <span>[Click] Move</span>
+                        <span>[WASD] Walk</span>
+                        <span>[Scroll] Zoom</span>
+                    </>
+                ) : (
+                    <>
+                        <span>[Left Click] Stamp</span>
+                        <span>[Alt/Mid Click] Pan</span>
+                        <span>[Scroll] Zoom</span>
+                    </>
+                )}
             </div>
         </div>
     );

@@ -135,7 +135,7 @@ export function useWorldTextures(
             .map((b) => {
                 const world = worldsData[b.id] as { cells?: Record<string, unknown>; gridSize?: number } | undefined;
                 const cellCount = world?.cells ? Object.keys(world.cells).length : 0;
-                const surfaceType = b.visualSettings?.surface?.type ?? 'rocky';
+                const surfaceType = b.visual?.surface?.type ?? 'rocky';
                 return `${b.id}:${cellCount}:${surfaceType}:${world?.gridSize ?? 20}`;
             })
             .join('|');
@@ -154,7 +154,7 @@ export function useWorldTextures(
                 | undefined;
             if (!world?.cells || Object.keys(world.cells).length === 0) continue;
 
-            const surfaceType = body.visualSettings?.surface?.type ?? 'rocky';
+            const surfaceType = body.visual?.surface?.type ?? 'rocky';
             const theme: SurfaceTheme = SURFACE_THEMES[surfaceType];
             const gridSize = world.gridSize || 20;
 

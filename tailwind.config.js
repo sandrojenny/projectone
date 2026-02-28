@@ -7,8 +7,8 @@ export default {
   theme: {
     extend: {
       colors: {
-        'cosmic-dark': '#050505',
-        'cosmic-dust': '#F0F0F0',
+        'cosmic-dark': '#050508',
+        'cosmic-dust': '#a5a5b2',
       },
       fontFamily: {
         sans: ['Inter', 'sans-serif'],

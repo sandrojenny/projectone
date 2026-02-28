@@ -1,3 +1,7 @@
+# Env (API-Tokens etc.)
+.env
+.env.local
+
 # Logs
 logs
 *.log

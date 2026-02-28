@@ -1,10 +1,17 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import { migrateWorldsData } from '../utils/worldMigration';
+import { idbStorage } from './storage';
+import type { WorldCell } from '../utils/worldBrush';
+import type { WorldData } from '../utils/worldMigration';
 
-type AppMode = 'INTRO' | 'COSMIC' | 'MANIFEST';
+// ---------------------------------------------------------------------------
+// 1. Grundkonfiguration – TypeScript-Interfaces (Phase 1 PDF)
+// ---------------------------------------------------------------------------
 
-export type ViewType = 'DASHBOARD' | 'COSMOS' | 'WIKI' | 'SETTINGS' | 'WORLDS';
+export type AppMode = 'INTRO' | 'COSMIC' | 'MANIFEST';
+
+export type ViewType = 'DASHBOARD' | 'COSMOS' | 'WIKI' | 'SETTINGS' | 'WORLDS' | 'MARKETPLACE' | 'SPECIES';
 
 export type WorldViewMode = 'planet' | 'cartographic' | 'isometric';
 
@@ -40,22 +47,22 @@ export type SubsurfaceScattering = 'none' | 'subtle' | 'strong';
 export type VegetationLevel = 'none' | 'sparse' | 'moderate' | 'lush' | 'bioluminescent';
 export type CivilizationLevel = 'none' | 'lights' | 'cities' | 'megastructures' | 'shield';
 
-// Worlds Types – re-exported from shared utility for single source of truth
 export type { ModifierType, ModifierDensity, HeightLevel, WorldCell } from '../utils/worldBrush';
 export type { WorldData } from '../utils/worldMigration';
 
-// Legacy type kept only for theme colour lookups (grass/sand/rock/snow/water keys)
 export type TerrainType = 'grass' | 'sand' | 'rock' | 'snow' | 'water';
 
+// ---------------------------------------------------------------------------
+// 2. Datenmodelle – Cosmos & Celestial Bodies (PDF 2.A)
+// ---------------------------------------------------------------------------
+
 export interface VisualSettings {
-    // Section 1: Core
     core: {
         type: CoreType;
         visibility: CoreVisibility;
         pulse: CorePulse;
         color?: string;
     };
-    // Section 2: Surface
     surface: {
         type: SurfaceType;
         secondaryLayer: SecondaryLayer;
@@ -63,7 +70,6 @@ export interface VisualSettings {
         intensity: DetailIntensity;
         animation: SurfaceAnimation;
     };
-    // Section 3: Atmosphere
     atmosphere: {
         presence: AtmoPresence;
         layers: AtmoLayers;
@@ -71,7 +77,6 @@ export interface VisualSettings {
         glow: AtmoGlow;
         color: string;
     };
-    // Section 4: Ring System
     rings: {
         presence: RingPresence;
         complexity: RingComplexity;
@@ -79,20 +84,17 @@ export interface VisualSettings {
         animation: RingAnimation;
         tilt: number;
     };
-    // Section 5: Energy & Phenomena
     energy: {
         magneticField: MagneticField;
         debris: OrbitalDebris;
         event: PlanetaryEvent;
     };
-    // Section 6: Lighting & Shader
     lighting: {
         intensity: LightIntensity;
         shadows: ShadowSoftness;
         reflectivity: Reflectivity;
         scattering: SubsurfaceScattering;
     };
-    // Section 7: Visual Life & Civilization
     life: {
         vegetation: VegetationLevel;
         civilization: CivilizationLevel;
@@ -101,17 +103,19 @@ export interface VisualSettings {
 
 export interface CelestialBody {
     id: string;
-    type: 'sun' | 'planet' | 'moon' | 'galaxy';
     name: string;
-    position: [number, number, number];
-    size: number;
-    color: string;
+    type: 'sun' | 'planet' | 'moon' | 'galaxy';
     orbitRadius: number;
-    orbitSpeed: number;
+    size: number;
+    description: string;
+    position?: [number, number, number];
+    color?: string;
+    orbitSpeed?: number;
+    /** Position auf der Umlaufbahn in Grad (0° bis 350°) */
+    orbitAngle?: number;
     parentId?: string;
-    description?: string;
     loreId?: string;
-    visualSettings: VisualSettings;
+    visual: VisualSettings;
 }
 
 export const DEFAULT_VISUAL_SETTINGS: VisualSettings = {
@@ -124,6 +128,15 @@ export const DEFAULT_VISUAL_SETTINGS: VisualSettings = {
     life: { vegetation: 'none', civilization: 'none' }
 };
 
+export interface CosmosProject {
+    id: string;
+    name: string;
+    description: string;
+    bodies: CelestialBody[];
+    createdAt?: number;
+    lastModified?: number;
+}
+
 export interface LoreEntry {
     id: string;
     title: string;
@@ -133,87 +146,286 @@ export interface LoreEntry {
     lastModified: number;
 }
 
-export interface CosmosProject {
+export interface SpeciesBodyDetails {
+    head?: string;
+    torso?: string;
+    legs?: string;
+    arms?: string;
+}
+
+export interface Species {
     id: string;
     name: string;
     description: string;
-    createdAt: number;
+    traits: string[];
+    origin?: string;
+    bodyDetails?: SpeciesBodyDetails;
+    /** Zugewiesener Cosmos */
+    cosmosId?: string;
+    /** Zugewiesener Planet (muss zum cosmosId passen) */
+    planetId?: string;
+    /** URL des generierten Kartenbildes (Replicate) – Definition der Species */
+    cardImageUrl?: string;
+    /** Erste Species mit Kartenbild – erscheint in der Card-Übersicht hervorgehoben */
+    isFirstCardSpecies?: boolean;
     lastModified: number;
-    celestialBodies: CelestialBody[];
 }
+
+/** Geschlecht / Identität einer Figur – Abweichung von der Species-Definition */
+export type CharacterGender = 'male' | 'female' | 'other' | 'unknown';
+
+/** Einzelne Figur im Family-Tree – untergeordnet einer Species */
+export interface Character {
+    id: string;
+    speciesId: string;
+    name: string;
+    description?: string;
+    /** Geschlecht – individuelle Abweichung (optional) */
+    gender?: CharacterGender;
+    traits?: string[];
+    origin?: string;
+    bodyDetails?: SpeciesBodyDetails;
+    cardImageUrl?: string;
+    /** Erste Figur mit Kartenbild – erscheint im Family-Tree zuoberst */
+    isFirstCardCharacter?: boolean;
+    partnerId?: string;
+    parent1Id?: string;
+    parent2Id?: string;
+    lastModified: number;
+}
+
+// ---------------------------------------------------------------------------
+// Phase 5: Ecosystem – Player & Creator
+// ---------------------------------------------------------------------------
+
+export type CreatorTier = 'BASIC' | 'VERIFIED' | 'PREMIUM' | 'PARTNER';
+
+export interface PlayerState {
+    position: { col: number; row: number };
+    inventory: Record<string, number>;
+    discoveredRegions: string[];
+    experience: number;
+}
+
+export interface CreatorProfile {
+    tier: CreatorTier;
+    publishedWorlds: string[];
+    subscriptionActive: boolean;
+}
+
+export interface PublishedWorld {
+    id: string;
+    worldId: string;
+    planetId: string;
+    cosmosId: string;
+    title: string;
+    description: string;
+    creatorId: string;
+    creatorTier: CreatorTier;
+    thumbnailDataUrl?: string;
+    price: number;
+    revenueShare: { creator: number; platform: number; tax: number };
+    publishedAt: number;
+    version: number;
+}
+
+export const REVENUE_SHARE = { creator: 70, platform: 20, tax: 10 } as const;
+
+// ---------------------------------------------------------------------------
+// 3. Store-Struktur – State & Actions (PDF 3)
+// ---------------------------------------------------------------------------
 
 interface AppState {
     mode: AppMode;
     setMode: (mode: AppMode) => void;
 
-    // View Navigation (Manifest Mode)
     activeView: ViewType;
     setActiveView: (view: ViewType) => void;
 
-    // Cosmos Management
     cosmosList: CosmosProject[];
-    addCosmos: (cosmos: CosmosProject) => void;
+    addCosmos: (project: CosmosProject) => void;
+    updateCosmos: (id: string, updates: Partial<CosmosProject>) => void;
     deleteCosmos: (id: string) => void;
 
-    // Cosmos Canvas Navigation
     selectedCosmosId: string | null;
     setSelectedCosmos: (id: string | null) => void;
 
-    // Celestial Body Management
     addCelestialBody: (cosmosId: string, body: CelestialBody) => void;
     updateCelestialBody: (cosmosId: string, bodyId: string, updates: Partial<CelestialBody>) => void;
     deleteCelestialBody: (cosmosId: string, bodyId: string) => void;
 
-    // Lore Management
     loreEntries: LoreEntry[];
     addLoreEntry: (entry: LoreEntry) => void;
     updateLoreEntry: (id: string, updates: Partial<LoreEntry>) => void;
     deleteLoreEntry: (id: string) => void;
 
-    // Planet Designer
+    speciesList: Species[];
+    addSpecies: (species: Species) => void;
+    updateSpecies: (id: string, updates: Partial<Species>) => void;
+    deleteSpecies: (id: string) => void;
+
+    characterList: Character[];
+    addCharacter: (character: Character) => void;
+    updateCharacter: (id: string, updates: Partial<Character>) => void;
+    deleteCharacter: (id: string) => void;
+
+    familyNames: Record<string, string>;
+    setFamilyName: (familyId: string, name: string) => void;
+    familyCrests: Record<string, string>;
+    setFamilyCrest: (familyId: string, imageUrl: string) => void;
+
+    editingSpeciesId: string | null;
+    setEditingSpecies: (id: string | null) => void;
+    editingCharacterId: string | null;
+    setEditingCharacter: (id: string | null) => void;
+
     designingBodyId: string | null;
     setDesigningBody: (id: string | null) => void;
     isDesignerAdvancedMode: boolean;
     setIsDesignerAdvancedMode: (active: boolean) => void;
 
-    // World Designer
     activeWorldPlanetId: string | null;
     setActiveWorldPlanet: (id: string | null) => void;
-    worldsData: Record<string, import('../utils/worldMigration').WorldData>;
-    updateWorldData: (planetId: string, updates: Partial<import('../utils/worldMigration').WorldData>) => void;
-    setWorldCells: (planetId: string, cells: Record<string, import('../utils/worldBrush').WorldCell>) => void;
+    worldsData: Record<string, WorldData>;
+    updateWorldData: (planetId: string, updates: Partial<WorldData>) => void;
+    updateWorldCell: (planetId: string, coord: string, cell: WorldCell) => void;
+    setWorldCells: (planetId: string, cells: Record<string, WorldCell>) => void;
     clearWorldCells: (planetId: string, keys: string[]) => void;
 
-    // World View Mode
     worldViewMode: WorldViewMode;
     setWorldViewMode: (mode: WorldViewMode) => void;
 
-    // World Navigation
     worldZoom: number;
     setWorldZoom: (zoom: number | ((prev: number) => number)) => void;
     worldPan: { x: number; y: number };
     setWorldPan: (pan: { x: number; y: number } | ((prev: { x: number; y: number }) => { x: number; y: number })) => void;
 
-    // Transition progress (0 = fully in Cosmic, 1 = fully in Manifest)
+    playerState: PlayerState;
+    setPlayerPosition: (worldId: string, pos: { col: number; row: number }) => void;
+    addToInventory: (itemId: string, count: number) => void;
+    discoverRegion: (regionId: string) => void;
+    addExperience: (amount: number) => void;
+
+    userProfile: CreatorProfile;
+    setCreatorTier: (tier: CreatorTier) => void;
+    setSubscriptionActive: (active: boolean) => void;
+    addPublishedWorld: (worldId: string) => void;
+
+    marketplaceList: PublishedWorld[];
+    addToMarketplace: (world: PublishedWorld) => void;
+    removeFromMarketplace: (id: string) => void;
+
+    isPlayMode: boolean;
+    setIsPlayMode: (active: boolean) => void;
+
     transitionProgress: number;
     setTransitionProgress: (progress: number) => void;
-    // Scroll Progress (0 to 1 based on viewport/content height)
     scrollProgress: number;
     setScrollProgress: (progress: number) => void;
+}
+
+// ---------------------------------------------------------------------------
+// 4. Persist-Middleware – partialize, version, migrate (PDF 4 & 5)
+// ---------------------------------------------------------------------------
+
+function migrateCosmosBodiesAndVisual(state: Record<string, unknown>): void {
+    const list = state.cosmosList as Array<Record<string, unknown>> | undefined;
+    if (!Array.isArray(list)) return;
+
+    for (const cosmos of list) {
+        const celestialBodies = cosmos.celestialBodies as Array<Record<string, unknown>> | undefined;
+        const bodies = celestialBodies ?? (cosmos.bodies as Array<Record<string, unknown>> | undefined);
+        if (bodies) {
+            cosmos.bodies = bodies.map((b) => ({
+                ...b,
+                visual: b.visual ?? b.visualSettings ?? DEFAULT_VISUAL_SETTINGS,
+                description: b.description ?? '',
+            }));
+            delete cosmos.celestialBodies;
+        }
+        const bodyList = cosmos.bodies as Array<Record<string, unknown>> | undefined;
+        if (bodyList) {
+            for (const body of bodyList) {
+                if (body.visualSettings && !body.visual) {
+                    body.visual = body.visualSettings;
+                    delete body.visualSettings;
+                }
+            }
+        }
+    }
+}
+
+function migrateSpeciesToCharacters(state: Record<string, unknown>): void {
+    const speciesList = state.speciesList as Array<Record<string, unknown>> | undefined;
+    if (!Array.isArray(speciesList)) return;
+
+    const referencedIds = new Set<string>();
+    for (const s of speciesList) {
+        for (const key of ['partnerId', 'parent1Id', 'parent2Id'] as const) {
+            const id = s[key] as string | undefined;
+            if (id) referencedIds.add(id);
+        }
+    }
+
+    const characterList: Array<Record<string, unknown>> = [];
+    for (const s of speciesList) {
+        const hasTreeData = s.partnerId || s.parent1Id || s.parent2Id || referencedIds.has(s.id as string);
+        if (hasTreeData) {
+            characterList.push({
+                id: s.id,
+                speciesId: s.id,
+                name: s.name ?? 'Unbenannt',
+                description: s.description,
+                traits: s.traits ?? [],
+                origin: s.origin,
+                bodyDetails: s.bodyDetails,
+                cardImageUrl: s.cardImageUrl,
+                isFirstCardCharacter: s.isFirstCardSpecies,
+                partnerId: s.partnerId,
+                parent1Id: s.parent1Id,
+                parent2Id: s.parent2Id,
+                lastModified: s.lastModified ?? Date.now(),
+            });
+        }
+        delete s.partnerId;
+        delete s.parent1Id;
+        delete s.parent2Id;
+    }
+    state.characterList = characterList;
 }
 
 export const useStore = create<AppState>()(
     persist(
         (set) => ({
-            mode: 'COSMIC',
+            mode: 'INTRO',
             setMode: (mode) => set({ mode }),
 
             activeView: 'DASHBOARD',
             setActiveView: (view) => set({ activeView: view }),
 
             cosmosList: [],
-            addCosmos: (cosmos) => set((state) => ({ cosmosList: [...state.cosmosList, cosmos] })),
-            deleteCosmos: (id) => set((state) => ({ cosmosList: state.cosmosList.filter((c) => c.id !== id) })),
+            addCosmos: (project) => set((state) => ({
+                cosmosList: [...state.cosmosList, {
+                    ...project,
+                    bodies: project.bodies ?? [],
+                    createdAt: project.createdAt ?? Date.now(),
+                    lastModified: project.lastModified ?? Date.now(),
+                }],
+            })),
+            updateCosmos: (id, updates) => set((state) => ({
+                cosmosList: state.cosmosList.map((c) =>
+                    c.id === id ? { ...c, ...updates, lastModified: Date.now() } : c
+                ),
+            })),
+            deleteCosmos: (id) => set((state) => {
+                const updatedSpecies = (state.speciesList ?? []).map((s) =>
+                    s.cosmosId === id ? { ...s, cosmosId: undefined, planetId: undefined } : s
+                );
+                return {
+                    cosmosList: state.cosmosList.filter((c) => c.id !== id),
+                    speciesList: updatedSpecies,
+                };
+            }),
 
             selectedCosmosId: null,
             setSelectedCosmos: (id) => set({ selectedCosmosId: id }),
@@ -223,38 +435,29 @@ export const useStore = create<AppState>()(
                     cosmos.id === cosmosId
                         ? {
                             ...cosmos,
-                            celestialBodies: [...cosmos.celestialBodies, { ...body, visualSettings: body.visualSettings || DEFAULT_VISUAL_SETTINGS }],
-                            lastModified: Date.now()
+                            bodies: [...cosmos.bodies, { ...body, visual: body.visual || DEFAULT_VISUAL_SETTINGS }],
+                            lastModified: Date.now(),
                         }
                         : cosmos
-                )
+                ),
             })),
             updateCelestialBody: (cosmosId, bodyId, updates) => set((state) => {
-                const cosmos = state.cosmosList.find(c => c.id === cosmosId);
+                const cosmos = state.cosmosList.find((c) => c.id === cosmosId);
                 if (!cosmos) return state;
 
-                let updatedBodies = cosmos.celestialBodies.map((body) =>
-                    body.id === bodyId ? { ...body, ...updates } : body
+                let updatedBodies = cosmos.bodies.map((b) =>
+                    b.id === bodyId ? { ...b, ...updates, visual: updates.visual ?? b.visual } : b
                 );
 
-                // If size or orbitRadius was updated, ensure no collisions
                 if ('size' in updates || 'orbitRadius' in updates) {
-                    // 1. Sort by orbit radius
                     updatedBodies.sort((a, b) => a.orbitRadius - b.orbitRadius);
-
-                    // 2. Iterate and push
-                    const MIN_GAP = 1.5; // Gap between planet surfaces
+                    const MIN_GAP = 1.5;
                     for (let i = 0; i < updatedBodies.length - 1; i++) {
                         const current = updatedBodies[i];
                         const next = updatedBodies[i + 1];
-
-                        // Current outer edge
                         const currentOuterEdge = current.orbitRadius + current.size;
-                        // Next inner edge
                         const nextInnerEdge = next.orbitRadius - next.size;
-
                         if (nextInnerEdge < currentOuterEdge + MIN_GAP) {
-                            // Push next body further out
                             next.orbitRadius = currentOuterEdge + next.size + MIN_GAP;
                         }
                     }
@@ -263,31 +466,86 @@ export const useStore = create<AppState>()(
                 return {
                     cosmosList: state.cosmosList.map((c) =>
                         c.id === cosmosId
-                            ? { ...c, celestialBodies: updatedBodies, lastModified: Date.now() }
+                            ? { ...c, bodies: updatedBodies, lastModified: Date.now() }
                             : c
-                    )
+                    ),
                 };
             }),
-            deleteCelestialBody: (cosmosId, bodyId) => set((state) => ({
-                cosmosList: state.cosmosList.map((cosmos) =>
-                    cosmos.id === cosmosId
-                        ? {
-                            ...cosmos,
-                            celestialBodies: cosmos.celestialBodies.filter((body) => body.id !== bodyId),
-                            lastModified: Date.now()
-                        }
-                        : cosmos
-                )
-            })),
+            deleteCelestialBody: (cosmosId, bodyId) => set((state) => {
+                const updatedSpecies = (state.speciesList ?? []).map((s) =>
+                    s.planetId === bodyId ? { ...s, planetId: undefined } : s
+                );
+                return {
+                    cosmosList: state.cosmosList.map((cosmos) =>
+                        cosmos.id === cosmosId
+                            ? {
+                                ...cosmos,
+                                bodies: cosmos.bodies.filter((b) => b.id !== bodyId),
+                                lastModified: Date.now(),
+                            }
+                            : cosmos
+                    ),
+                    speciesList: updatedSpecies,
+                };
+            }),
 
             loreEntries: [],
             addLoreEntry: (entry) => set((state) => ({ loreEntries: [...state.loreEntries, entry] })),
             updateLoreEntry: (id, updates) => set((state) => ({
                 loreEntries: state.loreEntries.map((entry) =>
                     entry.id === id ? { ...entry, ...updates, lastModified: Date.now() } : entry
-                )
+                ),
             })),
             deleteLoreEntry: (id) => set((state) => ({ loreEntries: state.loreEntries.filter((e) => e.id !== id) })),
+
+            speciesList: [],
+            addSpecies: (species) => set((state) => ({ speciesList: [...state.speciesList, species] })),
+            updateSpecies: (id, updates) => set((state) => ({
+                speciesList: state.speciesList.map((s) =>
+                    s.id === id ? { ...s, ...updates, lastModified: Date.now() } : s
+                ),
+            })),
+            deleteSpecies: (id) => set((state) => ({
+                speciesList: state.speciesList.filter((s) => s.id !== id),
+                characterList: (state.characterList ?? []).filter((c) => c.speciesId !== id),
+            })),
+
+            characterList: [],
+            addCharacter: (character) => set((state) => ({ characterList: [...(state.characterList ?? []), character] })),
+            updateCharacter: (id, updates) => set((state) => ({
+                characterList: (state.characterList ?? []).map((c) =>
+                    c.id === id ? { ...c, ...updates, lastModified: Date.now() } : c
+                ),
+            })),
+            deleteCharacter: (id) => set((state) => {
+                const list = state.characterList ?? [];
+                const filtered = list.filter((c) => c.id !== id);
+                const updated = filtered.map((c) => {
+                    const updates: Partial<Character> = {};
+                    if (c.partnerId === id) updates.partnerId = undefined;
+                    if (c.parent1Id === id) updates.parent1Id = undefined;
+                    if (c.parent2Id === id) updates.parent2Id = undefined;
+                    return Object.keys(updates).length ? { ...c, ...updates } : c;
+                });
+                return {
+                    characterList: updated,
+                    editingCharacterId: state.editingCharacterId === id ? null : state.editingCharacterId,
+                };
+            }),
+
+            familyNames: {},
+            setFamilyName: (familyId, name) => set((state) => ({
+                familyNames: { ...(state.familyNames ?? {}), [familyId]: name.trim() || '' },
+            })),
+            familyCrests: {},
+            setFamilyCrest: (familyId, imageUrl) => set((state) => ({
+                familyCrests: { ...(state.familyCrests ?? {}), [familyId]: imageUrl || '' },
+            })),
+
+            editingSpeciesId: null,
+            setEditingSpecies: (id) => set({ editingSpeciesId: id }),
+            editingCharacterId: null,
+            setEditingCharacter: (id) => set({ editingCharacterId: id }),
 
             designingBodyId: null,
             setDesigningBody: (id) => set({ designingBodyId: id }),
@@ -305,16 +563,26 @@ export const useStore = create<AppState>()(
             updateWorldData: (planetId, updates) => set((state) => ({
                 worldsData: {
                     ...state.worldsData,
-                    [planetId]: { ...state.worldsData[planetId], ...updates, planetId }
-                }
+                    [planetId]: { ...state.worldsData[planetId], ...updates, planetId },
+                },
             })),
+            updateWorldCell: (planetId, coord, cell) => set((state) => {
+                const world = state.worldsData[planetId] || { planetId, cells: {}, gridSize: 20 };
+                const cells = { ...world.cells, [coord]: cell };
+                return {
+                    worldsData: {
+                        ...state.worldsData,
+                        [planetId]: { ...world, cells },
+                    },
+                };
+            }),
             setWorldCells: (planetId, cells) => set((state) => {
                 const world = state.worldsData[planetId] || { planetId, cells: {}, gridSize: 20 };
                 return {
                     worldsData: {
                         ...state.worldsData,
-                        [planetId]: { ...world, cells: { ...world.cells, ...cells } }
-                    }
+                        [planetId]: { ...world, cells: { ...world.cells, ...cells } },
+                    },
                 };
             }),
             clearWorldCells: (planetId, keys) => set((state) => {
@@ -325,8 +593,8 @@ export const useStore = create<AppState>()(
                 return {
                     worldsData: {
                         ...state.worldsData,
-                        [planetId]: { ...world, cells: next }
-                    }
+                        [planetId]: { ...world, cells: next },
+                    },
                 };
             }),
 
@@ -335,23 +603,95 @@ export const useStore = create<AppState>()(
 
             worldZoom: 1,
             setWorldZoom: (zoom) => set((state) => ({
-                worldZoom: typeof zoom === 'function' ? zoom(state.worldZoom) : zoom
+                worldZoom: typeof zoom === 'function' ? zoom(state.worldZoom) : zoom,
             })),
             worldPan: { x: 0, y: 0 },
             setWorldPan: (pan) => set((state) => ({
-                worldPan: typeof pan === 'function' ? pan(state.worldPan) : pan
+                worldPan: typeof pan === 'function' ? pan(state.worldPan) : pan,
             })),
+
+            playerState: {
+                position: { col: 0, row: 0 },
+                inventory: {},
+                discoveredRegions: [],
+                experience: 0,
+            },
+            setPlayerPosition: (_worldId, pos) => set((state) => ({
+                playerState: { ...state.playerState, position: pos },
+            })),
+            addToInventory: (itemId, count) => set((state) => ({
+                playerState: {
+                    ...state.playerState,
+                    inventory: {
+                        ...state.playerState.inventory,
+                        [itemId]: (state.playerState.inventory[itemId] ?? 0) + count,
+                    },
+                },
+            })),
+            discoverRegion: (regionId) => set((state) => {
+                if (state.playerState.discoveredRegions.includes(regionId)) return state;
+                return {
+                    playerState: {
+                        ...state.playerState,
+                        discoveredRegions: [...state.playerState.discoveredRegions, regionId],
+                    },
+                };
+            }),
+            addExperience: (amount) => set((state) => ({
+                playerState: {
+                    ...state.playerState,
+                    experience: state.playerState.experience + amount,
+                },
+            })),
+
+            userProfile: {
+                tier: 'BASIC',
+                publishedWorlds: [],
+                subscriptionActive: false,
+            },
+            setCreatorTier: (tier) => set((state) => ({
+                userProfile: { ...state.userProfile, tier },
+            })),
+            setSubscriptionActive: (active) => set((state) => ({
+                userProfile: { ...state.userProfile, subscriptionActive: active },
+            })),
+            addPublishedWorld: (worldId) => set((state) => {
+                if (state.userProfile.publishedWorlds.includes(worldId)) return state;
+                return {
+                    userProfile: {
+                        ...state.userProfile,
+                        publishedWorlds: [...state.userProfile.publishedWorlds, worldId],
+                    },
+                };
+            }),
+
+            marketplaceList: [],
+            addToMarketplace: (world) => set((state) => ({
+                marketplaceList: state.marketplaceList.some((w) => w.id === world.id)
+                    ? state.marketplaceList
+                    : [...state.marketplaceList, world],
+            })),
+            removeFromMarketplace: (id) => set((state) => ({
+                marketplaceList: state.marketplaceList.filter((w) => w.id !== id),
+            })),
+
+            isPlayMode: false,
+            setIsPlayMode: (active) => set({ isPlayMode: active }),
         }),
         {
             name: 'project-one-storage',
-            version: 2,
-            storage: createJSONStorage(() => localStorage),
+            version: 3,
+            storage: createJSONStorage(() => idbStorage),
             partialize: (state) => ({
                 mode: state.mode,
                 activeView: state.activeView,
                 cosmosList: state.cosmosList,
                 selectedCosmosId: state.selectedCosmosId,
                 loreEntries: state.loreEntries,
+                speciesList: state.speciesList,
+                characterList: state.characterList,
+                familyNames: state.familyNames ?? {},
+                familyCrests: state.familyCrests ?? {},
                 designingBodyId: state.designingBodyId,
                 isDesignerAdvancedMode: state.isDesignerAdvancedMode,
                 activeWorldPlanetId: state.activeWorldPlanetId,
@@ -359,13 +699,36 @@ export const useStore = create<AppState>()(
                 worldViewMode: state.worldViewMode,
                 worldZoom: state.worldZoom,
                 worldPan: state.worldPan,
+                playerState: state.playerState,
+                userProfile: state.userProfile,
+                marketplaceList: state.marketplaceList,
             }),
             migrate: (persisted: unknown, version: number) => {
                 const state = persisted as Record<string, unknown>;
                 if (version < 2 && state.worldsData) {
                     state.worldsData = migrateWorldsData(state.worldsData as Record<string, never>);
                 }
-                return state as AppState;
+                migrateCosmosBodiesAndVisual(state);
+                if (version < 3 && state.speciesList) {
+                    migrateSpeciesToCharacters(state);
+                }
+                if (!state.playerState) {
+                    state.playerState = {
+                        position: { col: 0, row: 0 },
+                        inventory: {},
+                        discoveredRegions: [],
+                        experience: 0,
+                    };
+                }
+                if (!state.userProfile) {
+                    state.userProfile = { tier: 'BASIC', publishedWorlds: [], subscriptionActive: false };
+                }
+                if (!state.marketplaceList) state.marketplaceList = [];
+                if (!state.speciesList) state.speciesList = [];
+                if (!state.characterList) state.characterList = [];
+                if (!state.familyNames) state.familyNames = {};
+                if (!state.familyCrests) state.familyCrests = {};
+                return state as unknown as AppState;
             },
         }
     )

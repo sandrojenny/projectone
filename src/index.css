@@ -6,8 +6,8 @@
 
 @layer base {
   body {
-    @apply bg-[#fdfbf7] text-[#3a352f];
-    font-family: 'Cormorant Garamond', serif;
+    @apply bg-cosmic-dark text-cosmic-dust;
+    font-family: 'Inter', system-ui, sans-serif;
   }
 }
 
@@ -52,9 +52,14 @@
   -moz-osx-font-smoothing: grayscale;
 }
 
+html, body {
+  height: 100%;
+}
+
 #root {
   width: 100%;
-  min-height: 100vh;
+  min-height: 100%;
+  height: 100%;
 }
 
 button {

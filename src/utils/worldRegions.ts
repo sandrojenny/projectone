@@ -49,6 +49,8 @@ export function detectLandRegions(
 
     for (const startKey of Object.keys(cells)) {
         if (visited.has(startKey)) continue;
+        const startCell = cells[startKey];
+        if (startCell.terrain === 'water') continue;
 
         const regionKeys: string[] = [];
         const queue: string[] = [startKey];
@@ -62,6 +64,8 @@ export function detectLandRegions(
             for (const [dc, dr] of NEIGHBORS) {
                 const nk = `${col + dc},${row + dr}`;
                 if (visited.has(nk) || !(nk in cells)) continue;
+                const nCell = cells[nk];
+                if (nCell.terrain === 'water') continue;
                 visited.add(nk);
                 queue.push(nk);
             }
@@ -92,7 +96,7 @@ export function detectModifierRegions(
 
     for (const startKey of Object.keys(cells)) {
         const startCell = cells[startKey];
-        if (!startCell.modifier || visited.has(startKey)) continue;
+        if (startCell.terrain === 'water' || !startCell.modifier || visited.has(startKey)) continue;
 
         const targetType = startCell.modifier.type;
         const targetDensity = startCell.modifier.density;
@@ -111,7 +115,7 @@ export function detectModifierRegions(
                 if (visited.has(nk)) continue;
 
                 const neighbor = cells[nk];
-                if (!neighbor?.modifier) continue;
+                if (!neighbor || neighbor.terrain === 'water' || !neighbor.modifier) continue;
                 if (neighbor.modifier.type !== targetType) continue;
                 if (neighbor.modifier.density !== targetDensity) continue;
 

@@ -47,6 +47,8 @@ function blendHex(a: string, b: string, weightA: number): string {
 
 const ATLAS_PHASE = 3;
 const LAND_FILL_OPACITY = 0.90;
+/** Reduces pixel work for SDF, noise, elevation (2 = half-res, 4 = quarter-res). Higher = faster, slightly softer. */
+const PIXEL_RESOLUTION_SCALE = 4;
 const TONE_MODULATION_RANGE = 0.03;
 const GRADIENT_DELTA = 0.02;
 const COASTLINE_SUBDIVISIONS = 3;
@@ -857,11 +859,16 @@ function buildContourSdf(
     smoothedByRegionId: Map<string, Array<Array<[number, number]>>>,
     w: number,
     h: number,
-): Float32Array {
+): { sdf: Float32Array; sdfW: number; sdfH: number } {
+    const scale = PIXEL_RESOLUTION_SCALE;
+    const sdfW = Math.max(1, Math.floor(w / scale));
+    const sdfH = Math.max(1, Math.floor(h / scale));
+
     const maskCanvas = document.createElement('canvas');
-    maskCanvas.width = w;
-    maskCanvas.height = h;
+    maskCanvas.width = sdfW;
+    maskCanvas.height = sdfH;
     const mctx = maskCanvas.getContext('2d')!;
+    mctx.scale(1 / scale, 1 / scale);
     mctx.fillStyle = '#000';
     mctx.fillRect(0, 0, w, h);
     mctx.fillStyle = '#fff';
@@ -872,21 +879,24 @@ function buildContourSdf(
         traceSmoothLoops(mctx, smooth);
         mctx.fill();
     }
-    const imgData = mctx.getImageData(0, 0, w, h);
-    const binary = new Uint8Array(w * h);
+    mctx.setTransform(1, 0, 0, 1, 0, 0);
+    const imgData = mctx.getImageData(0, 0, sdfW, sdfH);
+    const binary = new Uint8Array(sdfW * sdfH);
     for (let i = 0; i < binary.length; i++) {
         binary[i] = imgData.data[i * 4] > 128 ? 1 : 0;
     }
-    const inside = chamferDtInline(binary, w, h, 1);
-    const outside = chamferDtInline(binary, w, h, 0);
-    const sdf = new Float32Array(w * h);
+    const inside = chamferDtInline(binary, sdfW, sdfH, 1);
+    const outside = chamferDtInline(binary, sdfW, sdfH, 0);
+    const sdf = new Float32Array(sdfW * sdfH);
     for (let i = 0; i < sdf.length; i++) sdf[i] = inside[i] - outside[i];
-    return sdf;
+    return { sdf, sdfW, sdfH };
 }
 
 function drawSdfCoastalGradient(
     ctx: CanvasRenderingContext2D,
     sdf: Float32Array,
+    sdfW: number,
+    sdfH: number,
     canvasW: number,
     canvasH: number,
     theme: SurfaceTheme,
@@ -895,7 +905,7 @@ function drawSdfCoastalGradient(
     const [deepR, deepG, deepB] = hexToRgb(theme.oceanDeep);
     const [shR, shG, shB] = hexToRgb(theme.oceanShallow);
 
-    const imgData = ctx.createImageData(canvasW, canvasH);
+    const imgData = ctx.createImageData(sdfW, sdfH);
     const pixels = imgData.data;
 
     for (let i = 0; i < sdf.length; i++) {
@@ -908,7 +918,7 @@ function drawSdfCoastalGradient(
             continue;
         }
 
-        const absDist = -d;
+        const absDist = -d * PIXEL_RESOLUTION_SCALE;
         let r: number, g: number, b: number, a: number;
 
         if (absDist > 30) {
@@ -948,11 +958,11 @@ function drawSdfCoastalGradient(
     }
 
     const tmpCanvas = document.createElement('canvas');
-    tmpCanvas.width = canvasW;
-    tmpCanvas.height = canvasH;
+    tmpCanvas.width = sdfW;
+    tmpCanvas.height = sdfH;
     const tmpCtx = tmpCanvas.getContext('2d')!;
     tmpCtx.putImageData(imgData, 0, 0);
-    ctx.drawImage(tmpCanvas, 0, 0);
+    ctx.drawImage(tmpCanvas, 0, 0, sdfW, sdfH, 0, 0, canvasW, canvasH);
 }
 
 // ---------------------------------------------------------------------------
@@ -971,25 +981,31 @@ function drawNoiseMaterialOverlay(
 ) {
     if (landRegions.length === 0) return;
 
+    const scale = PIXEL_RESOLUTION_SCALE;
+    const outW = Math.max(1, Math.floor(canvasW / scale));
+    const outH = Math.max(1, Math.floor(canvasH / scale));
+
     const perlin = new PerlinNoise(137);
     const perlinDetail = new PerlinNoise(293);
 
     const [landR, landG, landB] = hexToRgb(theme.land);
     const [strokeR, strokeG, strokeB] = hexToRgb(theme.stroke);
 
-    const imgData = ctx.createImageData(canvasW, canvasH);
+    const imgData = ctx.createImageData(outW, outH);
     const pixels = imgData.data;
 
-    for (let y = 0; y < canvasH; y++) {
-        for (let x = 0; x < canvasW; x++) {
-            const col = Math.floor(x / tileSize);
-            const row = Math.floor(y / tileSize);
+    for (let y = 0; y < outH; y++) {
+        for (let x = 0; x < outW; x++) {
+            const px = x * scale;
+            const py = y * scale;
+            const col = Math.floor(px / tileSize);
+            const row = Math.floor(py / tileSize);
             const key = `${col},${row}`;
             const cell = cells[key];
             if (!cell) continue;
 
-            const coarseNoise = perlin.fbm(x * 0.008, y * 0.008, 3, 2.0, 0.5);
-            const fineNoise = perlinDetail.fbm(x * 0.04, y * 0.04, 2, 2.0, 0.5);
+            const coarseNoise = perlin.fbm(px * 0.008, py * 0.008, 3, 2.0, 0.5);
+            const fineNoise = perlinDetail.fbm(px * 0.04, py * 0.04, 2, 2.0, 0.5);
             let noiseVal = coarseNoise * 0.7 + fineNoise * 0.3;
 
             let intensity = 0.12;
@@ -1017,7 +1033,7 @@ function drawNoiseMaterialOverlay(
             }
 
             const mod = noiseVal * intensity;
-            const i = (y * canvasW + x) * 4;
+            const i = (y * outW + x) * 4;
 
             if (mod > 0) {
                 pixels[i] = Math.round(tintR * mod * 0.5);
@@ -1035,8 +1051,8 @@ function drawNoiseMaterialOverlay(
     }
 
     const tmpCanvas = document.createElement('canvas');
-    tmpCanvas.width = canvasW;
-    tmpCanvas.height = canvasH;
+    tmpCanvas.width = outW;
+    tmpCanvas.height = outH;
     const tmpCtx = tmpCanvas.getContext('2d')!;
     tmpCtx.putImageData(imgData, 0, 0);
 
@@ -1047,7 +1063,7 @@ function drawNoiseMaterialOverlay(
         if (smooth) traceSmoothLoops(ctx, smooth);
     }
     ctx.clip();
-    ctx.drawImage(tmpCanvas, 0, 0);
+    ctx.drawImage(tmpCanvas, 0, 0, outW, outH, 0, 0, canvasW, canvasH);
     ctx.restore();
 }
 
@@ -1066,6 +1082,10 @@ function drawElevationShadow(
 ) {
     if (landRegions.length === 0) return;
 
+    const scale = PIXEL_RESOLUTION_SCALE;
+    const outW = Math.max(1, Math.floor(canvasW / scale));
+    const outH = Math.max(1, Math.floor(canvasH / scale));
+
     const gridCols = Math.round(canvasW / tileSize);
     const gridRows = Math.round(canvasH / tileSize);
 
@@ -1082,19 +1102,20 @@ function drawElevationShadow(
         }
     }
 
-    // Light from upper-left (azimuth ~315°, elevation ~45°)
     const azimuth = 315 * Math.PI / 180;
     const zenith = 45 * Math.PI / 180;
     const cosZenith = Math.cos(zenith);
     const sinZenith = Math.sin(zenith);
 
-    const imgData = ctx.createImageData(canvasW, canvasH);
+    const imgData = ctx.createImageData(outW, outH);
     const pixels = imgData.data;
 
-    for (let py = 0; py < canvasH; py++) {
-        for (let px = 0; px < canvasW; px++) {
-            const gx = (px / canvasW) * gridCols;
-            const gy = (py / canvasH) * gridRows;
+    for (let py = 0; py < outH; py++) {
+        for (let px = 0; px < outW; px++) {
+            const canvasPx = px * scale;
+            const canvasPy = py * scale;
+            const gx = (canvasPx / canvasW) * gridCols;
+            const gy = (canvasPy / canvasH) * gridRows;
             const gc = Math.floor(gx);
             const gr = Math.floor(gy);
 
@@ -1108,7 +1129,7 @@ function drawElevationShadow(
             const aspect = Math.atan2(dzdy, -dzdx);
             const shade = cosZenith * Math.cos(slope) + sinZenith * Math.sin(slope) * Math.cos(azimuth - aspect);
 
-            const i = (py * canvasW + px) * 4;
+            const i = (py * outW + px) * 4;
             if (shade < 0.45) {
                 const shadowIntensity = (0.45 - shade) / 0.45;
                 pixels[i] = 0;
@@ -1126,8 +1147,8 @@ function drawElevationShadow(
     }
 
     const tmpCanvas = document.createElement('canvas');
-    tmpCanvas.width = canvasW;
-    tmpCanvas.height = canvasH;
+    tmpCanvas.width = outW;
+    tmpCanvas.height = outH;
     const tmpCtx = tmpCanvas.getContext('2d')!;
     tmpCtx.putImageData(imgData, 0, 0);
 
@@ -1138,7 +1159,7 @@ function drawElevationShadow(
         if (smooth) traceSmoothLoops(ctx, smooth);
     }
     ctx.clip();
-    ctx.drawImage(tmpCanvas, 0, 0);
+    ctx.drawImage(tmpCanvas, 0, 0, outW, outH, 0, 0, canvasW, canvasH);
     ctx.restore();
 }
 
@@ -1239,12 +1260,12 @@ export function drawRegions(
     }
 
     // Pass 0: SDF-based coastal gradient (replaces flat ocean + shallows + currents)
-    const sdf = landRegions.length > 0
+    const sdfResult = landRegions.length > 0
         ? buildContourSdf(landRegions, smoothedByRegionId, canvasW, canvasH)
         : null;
-    if (sdf) {
+    if (sdfResult) {
         drawOceanBase(ctx, theme, canvasW, canvasH);
-        drawSdfCoastalGradient(ctx, sdf, canvasW, canvasH, theme);
+        drawSdfCoastalGradient(ctx, sdfResult.sdf, sdfResult.sdfW, sdfResult.sdfH, canvasW, canvasH, theme);
     } else if (ATLAS_PHASE >= 2) {
         drawOceanBase(ctx, theme, canvasW, canvasH);
     }
