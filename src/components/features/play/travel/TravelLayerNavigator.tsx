@@ -16,7 +16,7 @@ interface TravelLayerNavigatorProps {
     placeOptions: NavigatorOption[];
     selectedPlaceId?: string;
     onSelectPlace: (id?: string) => void;
-    onDrive: () => void;
+    onExplore: () => void;
 }
 
 interface RowProps {
@@ -61,7 +61,7 @@ export const TravelLayerNavigator = ({
     placeOptions,
     selectedPlaceId,
     onSelectPlace,
-    onDrive,
+    onExplore,
 }: TravelLayerNavigatorProps) => {
     const [collapsed, setCollapsed] = useState(false);
 
@@ -110,14 +110,14 @@ export const TravelLayerNavigator = ({
                         </div>
 
                         <button
-                            onClick={onDrive}
+                            onClick={onExplore}
                             className={clsx(
                                 'mt-3 w-full h-10 rounded-md border text-xs uppercase tracking-[0.24em] transition-all',
                                 'border-amber-300/70 bg-amber-300/18 text-amber-100 hover:bg-amber-300/28',
                                 'shadow-[inset_0_0_0_1px_rgba(255,214,153,0.28),0_0_14px_rgba(255,158,81,0.2)]',
                             )}
                         >
-                            Drive
+                            Explore
                         </button>
                     </>
                 )}

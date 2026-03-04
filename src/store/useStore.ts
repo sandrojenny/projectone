@@ -208,7 +208,7 @@ export interface PlayerState {
 }
 
 export type PlayView = 'TRAVEL' | 'PLANET' | 'BOARD';
-export type TravelViewMode = 'COCKPIT_3D' | 'SHIP_ISO';
+export type TravelViewMode = 'PROJECT_ONE' | 'COCKPIT_3D' | 'SHIP_ISO' | 'CHARACTER';
 export type TribeFocus = 'expansion' | 'science' | 'trade' | 'military';
 
 export interface ShipStatus {
@@ -220,6 +220,18 @@ export interface ShipStatus {
 export interface TribeState {
     name: string;
     focus: TribeFocus;
+}
+
+export type MainCharacterRole = 'captain' | 'scout' | 'engineer' | 'diplomat' | 'scientist';
+export type MainCharacterTemperament = 'calm' | 'bold' | 'curious' | 'stoic' | 'chaotic';
+
+export interface MainCharacterState {
+    name: string;
+    origin: string;
+    role: MainCharacterRole;
+    temperament: MainCharacterTemperament;
+    avatarHue: number;
+    bio: string;
 }
 
 export interface CreatorProfile {
@@ -334,6 +346,8 @@ interface AppState {
     tribe: TribeState;
     setTribeName: (name: string) => void;
     setTribeFocus: (focus: TribeFocus) => void;
+    mainCharacter: MainCharacterState;
+    setMainCharacter: (partial: Partial<MainCharacterState>) => void;
 
     userProfile: CreatorProfile;
     setCreatorTier: (tier: CreatorTier) => void;
@@ -699,6 +713,17 @@ export const useStore = create<AppState>()(
             setTribeFocus: (focus) => set((state) => ({
                 tribe: { ...state.tribe, focus },
             })),
+            mainCharacter: {
+                name: 'Nova',
+                origin: 'Outer Rim Colony',
+                role: 'captain',
+                temperament: 'curious',
+                avatarHue: 200,
+                bio: 'Explorer of unknown sectors and keeper of the navigation codex.',
+            },
+            setMainCharacter: (partial) => set((state) => ({
+                mainCharacter: { ...state.mainCharacter, ...partial },
+            })),
 
             userProfile: {
                 tier: 'BASIC',
@@ -762,6 +787,7 @@ export const useStore = create<AppState>()(
                 selectedPlanetId: state.selectedPlanetId,
                 shipStatus: state.shipStatus,
                 tribe: state.tribe,
+                mainCharacter: state.mainCharacter,
                 userProfile: state.userProfile,
                 marketplaceList: state.marketplaceList,
             }),
@@ -797,6 +823,16 @@ export const useStore = create<AppState>()(
                 if (!state.travelViewMode) state.travelViewMode = 'COCKPIT_3D';
                 if (!state.shipStatus) state.shipStatus = { fuel: 78, morale: 64, integrity: 92 };
                 if (!state.tribe) state.tribe = { name: 'Unnamed Tribe', focus: 'science' };
+                if (!state.mainCharacter) {
+                    state.mainCharacter = {
+                        name: 'Nova',
+                        origin: 'Outer Rim Colony',
+                        role: 'captain',
+                        temperament: 'curious',
+                        avatarHue: 200,
+                        bio: 'Explorer of unknown sectors and keeper of the navigation codex.',
+                    };
+                }
                 return state as unknown as AppState;
             },
         }
